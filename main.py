@@ -40,6 +40,21 @@ class Telemetry(BaseModel):
     sensor_ok: bool = True
     timestamp: Optional[str] = None
 
+def expire_stale_commands(conn):
+    """Release commands that the device did not claim/finish in the expected window."""
+    now = datetime.now(timezone.utc)
+    conn.execute("""
+        UPDATE device_commands
+        SET status='failed', completed_at=?, detail='ESP32 did not claim command within 20 seconds'
+        WHERE status='pending' AND created_at < ?
+    """, (now.isoformat(), (now - timedelta(seconds=20)).isoformat()))
+    conn.execute("""
+        UPDATE device_commands
+        SET status='failed', completed_at=?, detail='ESP32 did not acknowledge completion within 30 seconds'
+        WHERE status='running' AND claimed_at < ?
+    """, (now.isoformat(), (now - timedelta(seconds=30)).isoformat()))
+
+
 def connect_db():
     conn = sqlite3.connect(DB_PATH, timeout=10)
     conn.row_factory = sqlite3.Row
@@ -195,11 +210,7 @@ def queue_watering_command():
     now = datetime.now(timezone.utc)
     now_text = now.isoformat()
     with lock, connect_db() as conn:
-        conn.execute("""
-            UPDATE device_commands
-            SET status='failed', completed_at=?, detail='Device completion timeout'
-            WHERE status='running' AND claimed_at < ?
-        """, (now_text, (now - timedelta(seconds=30)).isoformat()))
+        expire_stale_commands(conn)
         active = conn.execute("""
             SELECT id, status FROM device_commands
             WHERE device_id='plantpal-esp32' AND status IN ('pending','running')
@@ -257,6 +268,8 @@ def complete_device_command(command_id: int, result: WateringCompletion):
 @app.get("/api/v1/watering/status")
 def watering_status():
     with connect_db() as conn:
+        expire_stale_commands(conn)
+        conn.commit()
         row = conn.execute("""
             SELECT id, status, created_at, completed_at, detail, duration_ms
             FROM device_commands WHERE device_id='plantpal-esp32'

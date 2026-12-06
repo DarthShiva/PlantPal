@@ -1,4 +1,4 @@
-name: Python syntax check
+name: Project syntax checks
 
 on:
   pull_request:
@@ -18,3 +18,19 @@ jobs:
           python-version: '3.11'
       - name: Compile backend and plant library
         run: python -m py_compile main.py plant_library.py
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check dashboard JavaScript syntax
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          html = Path('static/index.html').read_text(encoding='utf-8')
+          scripts = re.findall(r'<script\\b[^>]*>(.*?)</script>', html, flags=re.IGNORECASE | re.DOTALL)
+          if not scripts:
+              raise SystemExit('No inline JavaScript block found')
+          Path('/tmp/plantpal-inline.js').write_text('\\n'.join(scripts), encoding='utf-8')
+          PY
+          node --check /tmp/plantpal-inline.js

@@ -126,7 +126,7 @@ footer{padding:24px 0 4px;color:#718574;font-size:11px;display:flex;justify-cont
   <article class="panel"><div class="panel-head"><div><h3>Moisture through the day</h3><p class="panel-sub">Recent samples · demo chart until sensor data arrives</p></div><span class="small-tag">History</span></div><div id="chart" class="chart"></div><p class="panel-sub">A sensor's percentage is only an estimate until calibrated for your sensor and soil.</p></article>
   <article class="panel"><h3>Care snapshot</h3><p class="panel-sub">A simple overview of connected and planned features.</p><div class="care-row"><span>Current readings</span><strong id="status">Demo values</strong></div><div class="care-row"><span>Watering automation</span><strong>Not enabled</strong></div><div class="care-row"><span>Weather service</span><strong id="weather-service-status">Not connected</strong></div><div class="care-row"><span>PlantPal Chat</span><strong>Preview only</strong></div><div class="care-note"><strong>🌿 A gentle reminder</strong>Check the soil before watering. A fixed schedule can overwater some plants; their needs vary with light, temperature and potting mix.</div></article>
  </section>
- <article class="panel table-panel" style="margin-top:17px"><div class="panel-head"><div><h3>Recent readings</h3><p class="panel-sub">Latest telemetry received by the local API</p></div><span id="record-count" class="small-tag">7 records</span></div><div class="table-wrap"><table><thead><tr><th>Time</th><th>Soil moisture</th><th>Temperature</th><th>Humidity</th><th>Source</th></tr></thead><tbody id="rows"></tbody></table></div></article>
+ <article class="panel table-panel" style="margin-top:17px"><div class="panel-head"><div><h3>Recent readings</h3><p class="panel-sub">Latest telemetry received by the local API</p></div><span id="record-count" class="small-tag">7 records</span></div><div class="table-wrap"><table><thead><tr><th>Time</th><th>Raw ADC</th><th>Soil moisture</th><th>Temperature</th><th>Humidity</th><th>Source</th></tr></thead><tbody id="rows"></tbody></table></div></article>
 </section>
 
 <section id="page-tips" class="page">
@@ -249,12 +249,17 @@ function renderPlantProfile(){
 }
 function makeRecommendation(){
  const p=selectedPlant;
- const m=latestTelemetry?.soil_moisture_pct,t=latestTelemetry?.temperature_c,hum=latestTelemetry?.humidity_pct,rain=latestWeather?.rain_probability_pct;
+ const m=latestTelemetry?.soil_moisture_pct,raw=latestTelemetry?.soil_raw,t=latestTelemetry?.temperature_c,hum=latestTelemetry?.humidity_pct,rain=latestWeather?.rain_probability_pct;
  let title='Routine check',desc=p?`For ${p.common_name}, inspect the growing medium and plant before watering.`:'Choose a plant to see tailored guidance.',items=[];
- if(m==null){
+ if(m==null && raw==null){
   title='Waiting for live sensor data';
   items=['Connect ESP32 telemetry to replace demo values.',p?.watering_guidance||'Check soil moisture before watering.',p?.sunlight||'Check the plant light requirements.'];
   document.querySelector('#recommendation-status').textContent='Demo only';
+ }else if(m==null){
+  title='Raw soil sensor data received';
+  desc=`The ESP32 is reporting a raw ADC reading of ${raw}. Sensor calibration is pending, so no moisture percentage or automatic watering threshold is being inferred.`;
+  items=['Compare raw readings in air, dry soil and moist soil during calibration.',p?.watering_guidance||'Inspect the growing medium before watering.','Do not use the plant library research VWC value as a direct sensor threshold.'];
+  document.querySelector('#recommendation-status').textContent='Live ADC · calibration pending';
  }else{
   title='Check the growing medium';
   desc=`Latest soil-moisture estimate: ${Math.round(m)}%. This reading is informational until the sensor is calibrated for the actual growing medium.`;
@@ -268,7 +273,7 @@ function makeRecommendation(){
  document.querySelector('#recommendation-summary').textContent=desc;
  document.querySelector('#recommendation-list').innerHTML=items.map(x=>`<li>${escapeHtml(x)}</li>`).join('');
 }
-function render(rows,live){const latest=rows[0]||demo[demo.length-1];latestTelemetry=live?latest:null;document.querySelector('#header-mode').innerHTML=`<i></i>${live?'LIVE SENSOR DATA':'DEMO MODE'}`;document.querySelector('#header-mode').classList.toggle('live',live);document.querySelector('#source-tag').textContent=live?'Live telemetry':'Prototype dashboard';document.querySelector('#moist').innerHTML=latest.soil_moisture_pct==null?'—':`${Math.round(latest.soil_moisture_pct)}<small>%</small>`;document.querySelector('#soil-raw').textContent=latest.soil_raw==null?'Raw ADC unavailable':`Raw ADC: ${latest.soil_raw} · % calibration pending`;document.querySelector('#temp').innerHTML=latest.temperature_c==null?'—':`${Number(latest.temperature_c).toFixed(1)}<small>°C</small>`;document.querySelector('#humid').innerHTML=latest.humidity_pct==null?'—':`${Math.round(latest.humidity_pct)}<small>%</small>`;document.querySelector('#status').textContent=live?'Sensor data received':'Demo values';document.querySelector('#record-count').textContent=`${rows.length} records`;document.querySelector('#rows').innerHTML=rows.slice(0,8).map(r=>`<tr><td>${fmtTime(r.received_at||r.timestamp)}</td><td>${r.soil_moisture_pct==null?'—':Math.round(r.soil_moisture_pct)+'%'}</td><td>${r.temperature_c==null?'—':Number(r.temperature_c).toFixed(1)+' °C'}</td><td>${r.humidity_pct==null?'—':Math.round(r.humidity_pct)+'%'}</td><td><span class="source ${live?'live':''}">${live?'ESP32':'Demo'}</span></td></tr>`).join('');drawChart(rows)}
+function render(rows,live){const latest=rows[0]||demo[demo.length-1];latestTelemetry=live?latest:null;document.querySelector('#header-mode').innerHTML=`<i></i>${live?'LIVE SENSOR DATA':'DEMO MODE'}`;document.querySelector('#header-mode').classList.toggle('live',live);document.querySelector('#source-tag').textContent=live?'Live telemetry':'Prototype dashboard';document.querySelector('#moist').innerHTML=latest.soil_moisture_pct==null?'—':`${Math.round(latest.soil_moisture_pct)}<small>%</small>`;document.querySelector('#soil-raw').textContent=latest.soil_raw==null?'Raw ADC unavailable':`Raw ADC: ${latest.soil_raw} · % calibration pending`;document.querySelector('#temp').innerHTML=latest.temperature_c==null?'—':`${Number(latest.temperature_c).toFixed(1)}<small>°C</small>`;document.querySelector('#humid').innerHTML=latest.humidity_pct==null?'—':`${Math.round(latest.humidity_pct)}<small>%</small>`;document.querySelector('#status').textContent=live?'Sensor data received':'Demo values';document.querySelector('#record-count').textContent=`${rows.length} records`;document.querySelector('#rows').innerHTML=rows.slice(0,8).map(r=>`<tr><td>${fmtTime(r.received_at||r.timestamp)}</td><td>${r.soil_raw==null?'—':r.soil_raw}</td><td>${r.soil_moisture_pct==null?'—':Math.round(r.soil_moisture_pct)+'%'}</td><td>${r.temperature_c==null?'—':Number(r.temperature_c).toFixed(1)+' °C'}</td><td>${r.humidity_pct==null?'—':Math.round(r.humidity_pct)+'%'}</td><td><span class="source ${live?'live':''}">${live?'ESP32':'Demo'}</span></td></tr>`).join('');drawChart(rows)}
 async function refresh(){try{const r=await fetch('/api/v1/dashboard');if(!r.ok)throw Error();const d=await r.json();if(d.latest)render(d.history||[],true);else render([...demo].reverse(),false)}catch{render([...demo].reverse(),false)}}render([...demo].reverse(),false);refresh();setInterval(refresh,3000);
 async function refreshWateringStatus(){
  try{

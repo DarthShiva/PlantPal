@@ -121,7 +121,15 @@ footer{padding:24px 0 4px;color:#718574;font-size:11px;display:flex;justify-cont
   </div>
   <div class="weather-note">Manual operation only. The ESP32 controls the 10-second shutoff locally. Automatic moisture-based watering is not enabled.</div>
  </article>
- <article class="panel" style="margin-bottom:17px"><div class="panel-head"><div><h3>Smart care recommendation</h3><p class="panel-sub">Rule-based guidance using plant choice, sensor readings and weather context.</p></div><span class="small-tag" id="recommendation-status">Waiting for data</span></div><div class="care-recommendation"><h3 id="recommendation-title">Check your plant's conditions</h3><p id="recommendation-summary">Choose a plant on Daily tips and connect sensor data for tailored guidance.</p><ul id="recommendation-list"><li>Check soil moisture before watering.</li><li>Confirm light and drainage requirements.</li></ul></div><div class="weather-note">General starter guidance, not an AI diagnosis. Moisture thresholds need calibration for your plant, soil and sensor.</div></article>
+  <article class="panel" id="watering-panel" style="margin-bottom:17px">
+  <div class="panel-head"><div><h3>Manual watering</h3><p class="panel-sub">Send a one-time 10-second pump command to the ESP32.</p></div><span class="small-tag" id="watering-status">No watering events</span></div>
+  <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:14px">
+   <button class="plant-selector" id="water-now" type="button" style="background:#176438;color:white;border:0;padding:12px 18px">Water now · 10 sec</button>
+   <span class="panel-sub" id="watering-message" role="status">Manual control is available when the ESP32 is online.</span>
+  </div>
+  <div class="weather-note">Manual operation only. The ESP32 controls the 10-second shutoff locally. Automatic moisture-based watering is not enabled.</div>
+ </article>
+<article class="panel" style="margin-bottom:17px"><div class="panel-head"><div><h3>Smart care recommendation</h3><p class="panel-sub">Rule-based guidance using plant choice, sensor readings and weather context.</p></div><span class="small-tag" id="recommendation-status">Waiting for data</span></div><div class="care-recommendation"><h3 id="recommendation-title">Check your plant's conditions</h3><p id="recommendation-summary">Choose a plant on Daily tips and connect sensor data for tailored guidance.</p><ul id="recommendation-list"><li>Check soil moisture before watering.</li><li>Confirm light and drainage requirements.</li></ul></div><div class="weather-note">General starter guidance, not an AI diagnosis. Moisture thresholds need calibration for your plant, soil and sensor.</div></article>
  <section class="content-grid">
   <article class="panel"><div class="panel-head"><div><h3>Moisture through the day</h3><p class="panel-sub">Recent samples · demo chart until sensor data arrives</p></div><span class="small-tag">History</span></div><div id="chart" class="chart"></div><p class="panel-sub">A sensor's percentage is only an estimate until calibrated for your sensor and soil.</p></article>
   <article class="panel"><h3>Care snapshot</h3><p class="panel-sub">A simple overview of connected and planned features.</p><div class="care-row"><span>Current readings</span><strong id="status">Demo values</strong></div><div class="care-row"><span>Watering automation</span><strong>Not enabled</strong></div><div class="care-row"><span>Weather service</span><strong id="weather-service-status">Not connected</strong></div><div class="care-row"><span>PlantPal Chat</span><strong>Preview only</strong></div><div class="care-note"><strong>🌿 A gentle reminder</strong>Check the soil before watering. A fixed schedule can overwater some plants; their needs vary with light, temperature and potting mix.</div></article>
@@ -299,6 +307,37 @@ async function refreshWateringStatus(){
   else if(latest.status==='failed')message.textContent='Last watering attempt failed: '+(latest.detail||'No details');
   button.disabled=latest.status==='pending'||latest.status==='running';
  }catch(e){/* optional status polling */}
+}
+document.querySelector('#water-now').addEventListener('click',requestWatering);
+refreshWateringStatus();setInterval(refreshWateringStatus,3000);
+async function refreshWateringStatus(){
+ try{
+  const response=await fetch('/api/v1/watering/status');
+  if(!response.ok)return;
+  const data=await response.json(),latest=data.latest;
+  const status=document.querySelector('#watering-status');
+  const message=document.querySelector('#watering-message');
+  const button=document.querySelector('#water-now');
+  if(!latest){status.textContent='No watering events';button.disabled=false;return;}
+  status.textContent=latest.status.toUpperCase();
+  if(latest.status==='pending')message.textContent='Command queued; waiting for the ESP32.';
+  else if(latest.status==='running')message.textContent='Watering command active. ESP32 will switch the pump off after 10 seconds.';
+  else if(latest.status==='completed')message.textContent='Last watering cycle completed.';
+  else if(latest.status==='failed')message.textContent='Last watering attempt failed: '+(latest.detail||'No details');
+  button.disabled=latest.status==='pending'||latest.status==='running';
+ }catch(e){/* optional status polling */}
+}
+async function requestWatering(){
+ const button=document.querySelector('#water-now');
+ const message=document.querySelector('#watering-message');
+ button.disabled=true;message.textContent='Sending request…';
+ try{
+  const response=await fetch('/api/v1/watering/command',{method:'POST'});
+  const data=await response.json();
+  if(!response.ok)throw Error(data.detail||'Watering request failed');
+  message.textContent='Command queued. Waiting for ESP32…';
+ }catch(err){message.textContent=err.message;}
+ await refreshWateringStatus();
 }
 document.querySelector('#water-now').addEventListener('click',requestWatering);
 refreshWateringStatus();setInterval(refreshWateringStatus,3000);

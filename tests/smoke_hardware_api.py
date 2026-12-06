@@ -1,6 +1,9 @@
 """Offline smoke test for PlantPal telemetry and watering command endpoints."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from fastapi import HTTPException
 

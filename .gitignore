@@ -1,0 +1,10 @@
+﻿__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.db
+*.sqlite3
+.env
+.env.*
+PlantPal_Plant_Library_Photo_Update.zip
+PlantPal_Weather_SmartCare_FIXED/

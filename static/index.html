@@ -1,0 +1,284 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PlantPal — Your plant, understood</title>
+<style>
+:root{
+ --forest:#176438;--deep:#245b35;--leaf:#53b84c;--mint:#24a985;--teal:#087f78;
+ --olive:#536b32;--sage:#7f9274;--pale:#a9d58e;--lime:#9ccc3c;--bg:#f5f8f1;
+ --ink:#20352a;--muted:#53685a;--line:#dce7d9;--white:#fff;--shadow:0 10px 30px #173d1b0b
+}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI",Arial,sans-serif;font-size:15px}
+button,input,textarea{font:inherit}button{cursor:pointer}.app{max-width:1440px;margin:auto;min-height:100vh}
+.topbar{height:82px;padding:0 36px;display:flex;align-items:center;justify-content:space-between;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:10}
+.brand{display:flex;align-items:center;gap:12px}.brand-icon{width:45px;height:45px;border-radius:15px;background:var(--forest);display:grid;place-items:center;color:white;font-size:27px;box-shadow:0 6px 15px #17643830}.brand-name{font-size:23px;font-weight:800;letter-spacing:-.7px;color:var(--forest)}.brand-tag{font-size:10px;font-weight:800;letter-spacing:1.5px;color:var(--sage);margin-top:2px}
+.nav{display:flex;gap:7px;align-items:center}.nav button{border:0;background:transparent;color:var(--muted);font-weight:700;font-size:13px;padding:12px 15px;border-radius:12px}.nav button:hover,.nav button.active{background:#eaf4e5;color:var(--forest)}.nav .chat-nav{background:var(--forest);color:white}.nav .chat-nav:hover{background:var(--deep);color:white}
+.header-right{display:flex;align-items:center;gap:12px}.live-pill{display:flex;gap:7px;align-items:center;background:#fff3d9;color:#805d17;border-radius:25px;padding:9px 12px;font-size:10px;font-weight:800;white-space:nowrap}.live-pill i{width:7px;height:7px;background:#d8a72f;border-radius:50%}.live-pill.live{background:#e2f4e4;color:var(--forest)}.live-pill.live i{background:var(--leaf)}
+main{padding:30px 36px 25px}.page{display:none}.page.active{display:block}
+.hero{position:relative;overflow:hidden;display:flex;justify-content:space-between;align-items:center;gap:25px;padding:28px 31px;border-radius:25px;background:linear-gradient(115deg,#e9f5e3 0%,#f5f9e9 56%,#dcefd4 100%);border:1px solid #d7e8d1;min-height:220px}
+.hero:before{content:"";position:absolute;width:270px;height:270px;right:160px;top:-160px;border:1px solid #a7cc9c66;border-radius:50%;box-shadow:0 0 0 24px #a7cc9c22,0 0 0 48px #a7cc9c14}
+.hero-copy{position:relative;z-index:1;max-width:690px}.eyebrow{font-size:11px;letter-spacing:1.6px;font-weight:800;color:var(--forest);margin:0 0 10px}.hero h1{font-size:clamp(29px,3vw,42px);line-height:1.12;letter-spacing:-1.4px;margin:0;color:#214a2c}.hero h1 span{color:var(--leaf)}.hero-copy>p:last-child{font-size:15px;line-height:1.65;color:#526d57;max-width:570px;margin:13px 0 0}
+.datetime{display:flex;gap:9px;flex-wrap:wrap;margin-top:18px}.time-chip{background:#fffdf4cc;border:1px solid #d8e8d0;border-radius:12px;padding:10px 13px;min-width:150px}.time-chip small{display:block;font-size:10px;color:var(--muted);font-weight:800;text-transform:uppercase;letter-spacing:.8px}.time-chip strong{display:block;font-size:15px;color:var(--forest);margin-top:4px}.location-chip{max-width:280px;display:flex;gap:8px;align-items:center}
+.artwork{position:relative;z-index:1;min-width:225px;width:260px;height:170px;display:flex;align-items:center;justify-content:center}.artwork svg{width:100%;height:100%;overflow:visible}.location-help{font-size:11px;color:#6a7f6c;margin-top:7px}
+.section-head{display:flex;align-items:end;justify-content:space-between;gap:15px;margin:26px 0 14px}.section-head h2{margin:0;font-size:21px;letter-spacing:-.5px;color:#244b2f}.section-head p{margin:6px 0 0;color:var(--muted);font-size:13px}.small-tag{background:#e8f3e3;color:var(--forest);font-weight:800;border-radius:30px;padding:8px 11px;font-size:11px;white-space:nowrap}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:15px}.metric{background:white;border:1px solid var(--line);border-radius:18px;padding:19px;box-shadow:var(--shadow);min-height:147px;position:relative;overflow:hidden}.metric:after{content:"";position:absolute;right:-17px;bottom:-29px;width:80px;height:80px;border-radius:50%;background:var(--tint,#e9f5e4);opacity:.65}.metric-top{display:flex;align-items:center;gap:9px;position:relative;z-index:1}.metric-icon{width:37px;height:37px;border-radius:12px;background:var(--tint,#e9f5e4);display:grid;place-items:center;font-size:19px}.metric label{font-size:11px;font-weight:800;letter-spacing:.5px;color:#4c6352}.metric-value{font-size:32px;font-weight:800;letter-spacing:-1px;margin:13px 0 4px;color:#21452b;position:relative;z-index:1}.metric-value small{font-size:15px;color:#617c64;margin-left:4px}.metric-sub{font-size:12px;color:#617565;position:relative;z-index:1}
+.content-grid{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(300px,1fr);gap:16px;margin-top:17px}.panel{background:white;border:1px solid var(--line);border-radius:19px;padding:21px;box-shadow:var(--shadow);min-width:0}.panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.panel h3{font-size:18px;margin:0;color:#244b2f;letter-spacing:-.3px}.panel-sub{font-size:12px;color:#637767;margin:6px 0 0}.chart{height:210px;margin-top:12px}.chart svg{width:100%;height:100%}.care-row{display:flex;justify-content:space-between;gap:10px;padding:14px 0;border-bottom:1px solid #e9f0e7;font-size:13px;color:#405a46}.care-row strong{font-size:12px;color:#7a6a38;text-align:right}.care-note{margin-top:15px;background:#edf6e8;border-radius:13px;padding:14px;font-size:13px;color:#385b3e;line-height:1.55}.care-note strong{display:block;margin-bottom:4px}
+.table-panel{margin-top:17px}.table-wrap{overflow:auto;margin-top:13px}table{width:100%;border-collapse:collapse;min-width:600px}th,td{text-align:left;padding:13px 11px;border-bottom:1px solid #eaf0e8;font-size:12px}th{background:#f4f8f0;color:#526a57;font-size:11px;letter-spacing:.4px;font-weight:800}td{color:#405646}tbody tr:last-child td{border-bottom:0}.source{font-size:10px;font-weight:800;padding:5px 8px;border-radius:20px;background:#fff1d6;color:#865e15}.source.live{background:#e4f4e4;color:#24633a}
+.page-banner{padding:26px 28px;background:linear-gradient(115deg,#e7f4e1,#f5f8e9);border:1px solid #d7e8d1;border-radius:22px;display:flex;align-items:center;justify-content:space-between;gap:15px}.page-banner h1{font-size:32px;letter-spacing:-1px;margin:0;color:#244b2f}.page-banner p{font-size:14px;color:#5a725d;margin:9px 0 0;line-height:1.6}.banner-art{font-size:67px;min-width:100px;text-align:center}
+.plant-selector{padding:8px 12px;border:1px solid #c9ddc3;background:white;color:var(--forest);border-radius:10px;font-weight:700}
+.tips-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:19px}.tip-card{background:white;border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:var(--shadow);display:flex;flex-direction:column;min-height:230px}.tip-icon{width:44px;height:44px;border-radius:14px;background:var(--tip-bg,#e5f3df);display:grid;place-items:center;font-size:22px;margin-bottom:16px}.tip-card h3{margin:0;color:#244b2f;font-size:17px}.tip-card p{font-size:13px;color:#536b58;line-height:1.7;margin:10px 0 15px;flex:1}.tip-tag{font-size:10px;font-weight:800;letter-spacing:.6px;color:var(--forest);text-transform:uppercase}.source-link{font-size:12px;font-weight:700;color:#087f78;text-decoration:none}.source-link:hover{text-decoration:underline}.disclaimer{font-size:12px;color:#657a68;background:#f0f6ed;border-radius:12px;padding:13px 15px;margin-top:16px;line-height:1.6}
+.chat-layout{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:17px;margin-top:18px}.chat-window{background:white;border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:var(--shadow);display:flex;flex-direction:column;min-height:520px}.chat-head{display:flex;align-items:center;gap:11px;padding:16px 19px;background:#f0f7ec;border-bottom:1px solid var(--line)}.bot-avatar{width:42px;height:42px;border-radius:14px;background:var(--forest);color:white;display:grid;place-items:center;font-size:22px}.chat-head strong{display:block;font-size:14px;color:#244b2f}.chat-head small{display:block;font-size:11px;color:#5e785f;margin-top:4px}.not-connected{margin-left:auto;background:#fff0d3;color:#866019;border-radius:20px;padding:7px 9px;font-size:10px;font-weight:800}.messages{padding:19px;display:flex;flex-direction:column;gap:13px;flex:1;overflow:auto;max-height:390px;background:linear-gradient(#ffffff,#fbfdf9)}.message{max-width:84%;padding:12px 14px;border-radius:15px;font-size:13px;line-height:1.65;white-space:pre-wrap}.message.bot{align-self:flex-start;background:#edf5e8;color:#36573c;border-bottom-left-radius:4px}.message.user{align-self:flex-end;background:var(--forest);color:white;border-bottom-right-radius:4px}.suggestions{padding:0 18px 12px;display:flex;gap:8px;flex-wrap:wrap}.suggestions button{border:1px solid #cfe1c7;background:#fff;color:#315b39;padding:8px 10px;border-radius:20px;font-size:11px;font-weight:700}.chat-form{display:flex;gap:9px;padding:14px;border-top:1px solid var(--line)}.chat-form input{flex:1;min-width:0;border:1px solid #cdddc9;border-radius:12px;padding:13px 14px;outline:none;color:var(--ink)}.chat-form input:focus{border-color:var(--mint);box-shadow:0 0 0 3px #24a98518}.send{border:0;border-radius:12px;background:var(--forest);color:white;padding:0 18px;font-weight:800}.chat-side{background:white;border:1px solid var(--line);border-radius:18px;padding:18px;height:max-content}.chat-side h3{font-size:16px;color:#244b2f;margin:0 0 13px}.chat-side p{font-size:12px;line-height:1.65;color:#5c715f}.chat-side .warning{background:#fff5df;color:#7a5d20;padding:12px;border-radius:12px;font-size:11px;line-height:1.6}
+footer{padding:24px 0 4px;color:#718574;font-size:11px;display:flex;justify-content:space-between;gap:12px}
+@media(max-width:1000px){.topbar{padding:0 20px}.header-right{display:none}main{padding:22px 20px}.metrics{grid-template-columns:repeat(2,1fr)}.content-grid{grid-template-columns:1fr}.tips-grid{grid-template-columns:repeat(2,1fr)}.artwork{width:200px;min-width:180px}.chat-layout{grid-template-columns:1fr}.chat-side{order:-1}}
+@media(max-width:650px){.topbar{height:auto;min-height:75px;align-items:flex-start;flex-direction:column;padding:13px 15px;gap:10px}.nav{width:100%;overflow:auto}.nav button{white-space:nowrap;padding:10px 12px}.brand-icon{width:39px;height:39px}.brand-name{font-size:21px}main{padding:16px 13px}.hero{padding:22px;min-height:0}.artwork{display:none}.hero h1{font-size:30px}.metrics{gap:10px}.metric{padding:14px;min-height:137px}.metric-value{font-size:28px}.metric label{font-size:10px}.content-grid{gap:12px}.panel{padding:16px}.tips-grid{grid-template-columns:1fr}.page-banner{padding:21px}.page-banner h1{font-size:27px}.banner-art{font-size:46px;min-width:55px}.datetime{gap:7px}.time-chip{min-width:130px;padding:9px}.time-chip strong{font-size:13px}.chat-window{min-height:480px}.chat-side{padding:15px}footer{flex-direction:column}}
+
+.weather-card{display:grid;grid-template-columns:1.2fr 1fr;gap:16px;align-items:center}.weather-main{background:linear-gradient(135deg,#e6f3df,#f6f8e9);border:1px solid #d4e6cb;border-radius:16px;padding:18px}.weather-temp{font-size:38px;font-weight:850;color:var(--forest)}.weather-details{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.weather-detail{background:#f8faf5;border:1px solid var(--line);border-radius:12px;padding:11px}.weather-detail small{display:block;color:var(--muted);font-size:10px;font-weight:800;text-transform:uppercase}.weather-detail strong{display:block;color:var(--ink);font-size:15px;margin-top:5px}.care-recommendation{border:1px solid #cfe2c6;background:#f4f8f0;border-radius:15px;padding:16px;margin:12px 0}.care-recommendation h3{margin:0 0 8px;color:var(--forest);font-size:17px}.care-recommendation p,.care-recommendation li{color:#3c5742;line-height:1.65;font-size:13px}.weather-note{font-size:11px;color:var(--muted);margin-top:10px;line-height:1.5}@media(max-width:650px){.weather-card{grid-template-columns:1fr}.weather-temp{font-size:33px}}
+
+.plant-profile{display:grid;grid-template-columns: minmax(190px,.72fr) minmax(0,1.5fr);gap:22px;align-items:stretch;margin-top:14px}
+.plant-photo{min-height:245px;border-radius:17px;background:#e8f0e4;position:relative;overflow:hidden;border:1px solid #dce9d5;isolation:isolate}
+.plant-photo img{width:100%;height:100%;min-height:245px;position:absolute;inset:0;object-fit:cover;display:block}
+.plant-photo:after{content:"";position:absolute;inset:55% 0 0;background:linear-gradient(transparent,#10271988);z-index:1;pointer-events:none}
+.plant-photo small{position:absolute;bottom:12px;left:14px;z-index:2;color:white;font-size:10px;font-weight:800;letter-spacing:.4px;text-shadow:0 1px 5px #0008}
+.plant-photo small a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.plant-profile-content h2{margin:0;color:#244b2f;font-size:25px;letter-spacing:-.7px}
+.plant-scientific{font-size:12px;color:#6c806e;font-style:italic;margin-top:5px}
+.plant-description{font-size:13px;line-height:1.7;color:#536b58;margin:13px 0}
+.plant-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:12px}
+.plant-fact{background:#f7faf4;border:1px solid #e3ecdf;border-radius:12px;padding:11px}
+.plant-fact small{display:block;color:#738475;font-size:10px;font-weight:800;text-transform:uppercase;letter-spacing:.5px}
+.plant-fact strong{display:block;color:#34553a;font-size:12px;line-height:1.5;margin-top:5px}
+.plant-tips-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:13px}
+.plant-tip{background:#f3f8ef;border-radius:11px;padding:11px;color:#49634c;font-size:12px;line-height:1.55}
+.plant-library-note{font-size:11px;line-height:1.55;color:#718071;margin-top:12px}
+.plant-select-wrap{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.plant-select-wrap label{font-size:12px;color:#536b58;font-weight:800}
+@media(max-width:700px){.plant-profile{grid-template-columns:1fr}.plant-photo{min-height:220px}.plant-photo img{min-height:220px}.plant-tips-list{grid-template-columns:1fr}}
+
+</style>
+</head>
+<body><div class="app">
+<header class="topbar">
+ <div class="brand"><div class="brand-icon">❧</div><div><div class="brand-name">PlantPal</div><div class="brand-tag">GROW WITH A LITTLE MORE KNOWLEDGE</div></div></div>
+ <nav class="nav" aria-label="Main navigation">
+  <button class="active" data-page="dashboard">Overview</button><button data-page="tips">Daily tips</button><button class="chat-nav" data-page="chat">✧ PlantPal Chat</button>
+ </nav>
+ <div class="header-right"><span id="header-mode" class="live-pill"><i></i>DEMO MODE</span></div>
+</header>
+<main>
+<section id="page-dashboard" class="page active">
+ <section class="hero">
+  <div class="hero-copy">
+   <div class="eyebrow">YOUR LITTLE PATCH OF GREEN</div>
+   <h1>Good day, plant parent<span>.</span> 🌱</h1>
+   <p>Keep an eye on your plant's environment, spot changes early, and give it the care it needs to grow.</p>
+   <div class="datetime">
+    <div class="time-chip"><small>Local time</small><strong id="clock">Loading time…</strong></div>
+    <div class="time-chip"><small>Today</small><strong id="date">Loading date…</strong></div>
+    <div class="time-chip location-chip"><span>⌖</span><div><small>Your location</small><strong id="location">Checking permission…</strong></div></div>
+   </div>
+   <div class="location-help" id="location-help">Location is only used to label this dashboard. Allow location access when prompted.</div>
+  </div>
+  <div class="artwork" aria-label="Minimal plant illustration">
+   <svg viewBox="0 0 270 180" role="img" aria-label="Illustration of a potted plant">
+    <circle cx="145" cy="90" r="76" fill="#d2e9c8" opacity=".65"/><circle cx="145" cy="90" r="59" fill="#e7f2d9"/>
+    <path d="M142 140 C140 105 145 72 154 42" fill="none" stroke="#286d3b" stroke-width="5" stroke-linecap="round"/>
+    <path d="M149 94 C116 92 96 71 101 48 C128 49 149 67 149 94Z" fill="#29915c"/>
+    <path d="M151 75 C154 43 179 30 202 40 C199 65 177 80 151 75Z" fill="#53b84c"/>
+    <path d="M142 119 C116 119 101 105 99 87 C123 84 140 99 142 119Z" fill="#8fbe47"/>
+    <path d="M144 141 L144 111" stroke="#286d3b" stroke-width="4" stroke-linecap="round"/>
+    <path d="M107 121 L185 121 L176 163 Q145 175 116 163Z" fill="#176438"/>
+    <path d="M104 118 Q145 125 188 118 L185 130 Q145 138 107 130Z" fill="#24a985"/>
+    <path d="M117 147 Q145 157 175 147" fill="none" stroke="#53b84c" stroke-width="3" stroke-linecap="round" opacity=".8"/>
+    <circle cx="70" cy="70" r="5" fill="#9ccc3c"/><circle cx="218" cy="103" r="4" fill="#24a985"/><circle cx="201" cy="19" r="4" fill="#9ccc3c"/>
+    <path d="M51 112 Q63 96 74 112 Q62 124 51 112Z" fill="#8fbe47"/><path d="M214 139 Q226 123 238 139 Q226 151 214 139Z" fill="#53b84c"/>
+   </svg>
+  </div>
+ </section>
+ <article class="panel" style="margin-bottom:17px"><div class="panel-head"><div><h3>Local weather</h3><p class="panel-sub">Outdoor conditions from Open-Meteo, separate from your plant-area sensor.</p></div><button class="plant-selector" id="weather-refresh" type="button">Refresh weather ↻</button></div><div class="weather-card"><div class="weather-main"><div class="small-tag" id="weather-condition">Waiting for location</div><div class="weather-temp" id="weather-temp">— °C</div><div class="panel-sub" id="weather-range">Today's range: —</div></div><div class="weather-details"><div class="weather-detail"><small>Feels like</small><strong id="weather-feels">—</strong></div><div class="weather-detail"><small>Rain chance</small><strong id="weather-rain">—</strong></div><div class="weather-detail"><small>Outdoor humidity</small><strong id="weather-humidity">—</strong></div><div class="weather-detail"><small>Wind</small><strong id="weather-wind">—</strong></div></div></div><div class="weather-note" id="weather-note">Allow browser location permission to fetch local weather.</div></article>
+ <article class="panel" id="my-plant-panel" style="margin-bottom:17px">
+   <div class="panel-head">
+    <div><h3>My Plant</h3><p class="panel-sub">Choose one plant to view its profile and care guidance.</p></div>
+    <div class="plant-select-wrap"><label for="plant-select">Selected plant</label><select id="plant-select" class="plant-selector"><option value="">Loading plants…</option></select></div>
+   </div>
+   <div id="plant-profile" class="plant-profile">
+    <div class="plant-photo"><span class="plant-emoji">🌱</span><small>PlantPal library</small></div>
+    <div class="plant-profile-content"><h2>Loading plant profile…</h2></div>
+   </div>
+  </article>
+  <div class="section-head"><div><h2>Your plant at a glance</h2><p>Live measurements appear here when your ESP32 is connected.</p></div><span id="source-tag" class="small-tag">Prototype dashboard</span></div>
+ <section class="metrics">
+  <article class="metric" style="--tint:#dff2d9"><div class="metric-top"><span class="metric-icon">💧</span><label>SOIL MOISTURE</label></div><div class="metric-value" id="moist">42<small>%</small></div><div class="metric-sub">Sensor estimate · calibrate first</div></article>
+  <article class="metric" style="--tint:#e2f1c7"><div class="metric-top"><span class="metric-icon">🌡</span><label>TEMPERATURE</label></div><div class="metric-value" id="temp">28.4<small>°C</small></div><div class="metric-sub">DHT11 ambient reading</div></article>
+  <article class="metric" style="--tint:#d5eee5"><div class="metric-top"><span class="metric-icon">☁</span><label>HUMIDITY</label></div><div class="metric-value" id="humid">61<small>%</small></div><div class="metric-sub">DHT11 ambient reading</div></article>
+  <article class="metric" style="--tint:#e8edc9"><div class="metric-top"><span class="metric-icon">☀</span><label>LIGHT INTENSITY</label></div><div class="metric-value">—</div><div class="metric-sub">Light sensor not connected</div></article>
+ </section>
+ <article class="panel" style="margin-bottom:17px"><div class="panel-head"><div><h3>Smart care recommendation</h3><p class="panel-sub">Rule-based guidance using plant choice, sensor readings and weather context.</p></div><span class="small-tag" id="recommendation-status">Waiting for data</span></div><div class="care-recommendation"><h3 id="recommendation-title">Check your plant's conditions</h3><p id="recommendation-summary">Choose a plant on Daily tips and connect sensor data for tailored guidance.</p><ul id="recommendation-list"><li>Check soil moisture before watering.</li><li>Confirm light and drainage requirements.</li></ul></div><div class="weather-note">General starter guidance, not an AI diagnosis. Moisture thresholds need calibration for your plant, soil and sensor.</div></article>
+ <section class="content-grid">
+  <article class="panel"><div class="panel-head"><div><h3>Moisture through the day</h3><p class="panel-sub">Recent samples · demo chart until sensor data arrives</p></div><span class="small-tag">History</span></div><div id="chart" class="chart"></div><p class="panel-sub">A sensor's percentage is only an estimate until calibrated for your sensor and soil.</p></article>
+  <article class="panel"><h3>Care snapshot</h3><p class="panel-sub">A simple overview of connected and planned features.</p><div class="care-row"><span>Current readings</span><strong id="status">Demo values</strong></div><div class="care-row"><span>Watering automation</span><strong>Not enabled</strong></div><div class="care-row"><span>Weather service</span><strong id="weather-service-status">Not connected</strong></div><div class="care-row"><span>PlantPal Chat</span><strong>Preview only</strong></div><div class="care-note"><strong>🌿 A gentle reminder</strong>Check the soil before watering. A fixed schedule can overwater some plants; their needs vary with light, temperature and potting mix.</div></article>
+ </section>
+ <article class="panel table-panel" style="margin-top:17px"><div class="panel-head"><div><h3>Recent readings</h3><p class="panel-sub">Latest telemetry received by the local API</p></div><span id="record-count" class="small-tag">7 records</span></div><div class="table-wrap"><table><thead><tr><th>Time</th><th>Soil moisture</th><th>Temperature</th><th>Humidity</th><th>Source</th></tr></thead><tbody id="rows"></tbody></table></div></article>
+</section>
+
+<section id="page-tips" class="page">
+ <div class="page-banner"><div><div class="eyebrow">SMALL HABITS, HEALTHIER LEAVES</div><h1>Today's plant-care notes</h1><p>Simple reminders for your selected plant. These are built-in starter tips, not yet fetched live from a website.</p></div><div class="banner-art">🌿</div></div>
+ <div class="section-head"><div><h2>Care tips for today</h2><p>Choose a common houseplant to see more relevant starter guidance.</p></div><span class="small-tag" id="tips-plant-label">Selected plant</span></div>
+ <div id="tips-grid" class="tips-grid"></div>
+ <div class="disclaimer">Care varies with plant variety, pot size, season and indoor conditions. These tips are general guidance. For further reading, see the <a class="source-link" href="https://www.rhs.org.uk/plants/types/houseplants/growing-guide" target="_blank" rel="noopener">Royal Horticultural Society houseplant growing guide ↗</a>. The website is linked for reference; this prototype does not scrape it or refresh tips automatically.</div>
+</section>
+
+<section id="page-chat" class="page">
+ <div class="page-banner"><div><div class="eyebrow">YOUR PLANT CARE COMPANION</div><h1>Ask PlantPal</h1><p>Try the chatbot interface and explore the kind of plant-care help it could offer.</p></div><div class="banner-art">✿</div></div>
+ <div class="chat-layout">
+  <section class="chat-window"><div class="chat-head"><div class="bot-avatar">❧</div><div><strong>PlantPal Assistant</strong><small>Interactive UI preview · no AI connection</small></div><span class="not-connected">PREVIEW ONLY</span></div>
+   <div id="messages" class="messages"><div class="message bot">Hi! 🌱 I'm PlantPal's chatbot preview. I can show sample guidance about watering, light and common houseplants. I'm not connected to an AI service yet, so please treat replies as general starter tips.</div></div>
+   <div class="suggestions"><button data-prompt="How do I know when to water?">When should I water?</button><button data-prompt="What light does a pothos need?">Light for pothos</button><button data-prompt="Why are my leaves yellow?">Yellow leaves</button></div>
+   <form id="chat-form" class="chat-form"><input id="chat-input" autocomplete="off" placeholder="Ask a plant-care question…" aria-label="Ask a plant-care question"><button class="send" type="submit">Send ↗</button></form>
+  </section>
+  <aside class="chat-side"><h3>About this preview</h3><p>This is a clickable chatbot window with local sample replies. It does not send messages to an AI model or external service.</p><div class="warning">⚠ Replies are keyword-based examples, not plant diagnosis. A real chatbot/API integration is future work.</div><h3 style="margin-top:18px">Future integration</h3><p>PlantPal could later combine the selected plant, recent sensor readings, plant knowledge and verified care sources to give more context-aware guidance.</p></aside>
+ </div>
+</section>
+<footer><span>PlantPal · IoT-Based Intelligent Plant Care & Soil Health Monitoring System</span><span>Prototype · Local dashboard</span></footer>
+</main></div>
+<script>
+const demo=Array.from({length:7},(_,i)=>({soil_moisture_pct:42+Math.round(Math.sin(i*.8)*9),temperature_c:28.2+i*.15,humidity_pct:61-i,received_at:new Date(Date.now()-(6-i)*3600000).toISOString()}));
+function fmtTime(s){if(!s)return'—';const d=new Date(s);return Number.isNaN(d.getTime())?'—':d.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
+function updateClock(){const now=new Date();document.querySelector('#clock').textContent=now.toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit'});document.querySelector('#date').textContent=now.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short',year:'numeric'})}
+updateClock();setInterval(updateClock,1000);
+let plantpalLocation=null, latestTelemetry=null, latestWeather=null;
+function locate(){const el=document.querySelector('#location'),help=document.querySelector('#location-help');if(!navigator.geolocation){el.textContent='Unavailable';help.textContent='This browser does not support location access.';return}el.textContent='Requesting permission…';navigator.geolocation.getCurrentPosition(async pos=>{const {latitude:lat,longitude:lon}=pos.coords;el.textContent=`${lat.toFixed(2)}, ${lon.toFixed(2)}`;plantpalLocation={latitude:lat,longitude:lon};help.textContent='Approximate location from your browser. Resolving place name…';fetchWeather();try{const res=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}`);if(!res.ok)throw Error();const d=await res.json();const a=d.address||{};const place=a.suburb||a.city_district||a.town||a.city||a.village||a.county;const region=a.state||a.region;el.textContent=[place,region].filter(Boolean).join(', ')||`${lat.toFixed(2)}, ${lon.toFixed(2)}`;help.textContent='Location provided by browser permission; you can change this in browser site settings.'}catch{help.textContent='Place name unavailable; showing approximate coordinates. Check your internet connection.'}},()=>{el.textContent='Not shared';help.textContent='Allow location permission to show your location, or leave it private. Time and date use your device clock.'},{timeout:8000,maximumAge:300000})}
+locate();
+document.querySelectorAll('[data-page]').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('[data-page]').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.page').forEach(p=>p.classList.toggle('active',p.id==='page-'+b.dataset.page));window.scrollTo({top:0,behavior:'smooth'})}));
+function drawChart(rows){let arr=[...rows].reverse().slice(-7);if(!arr.length)arr=demo;const W=660,H=205,pad={l:34,r:14,t:12,b:27};const x=i=>pad.l+i*(W-pad.l-pad.r)/Math.max(1,arr.length-1);const y=v=>pad.t+(100-Math.max(0,Math.min(100,v||0)))*(H-pad.t-pad.b)/100;const points=arr.map((r,i)=>`${x(i)},${y(r.soil_moisture_pct)}`).join(' ');let grid='';[0,25,50,75,100].forEach(v=>{grid+=`<line x1="${pad.l}" y1="${y(v)}" x2="${W-pad.r}" y2="${y(v)}" stroke="#e5eee1" stroke-dasharray="4 5"/><text x="${pad.l-8}" y="${y(v)+4}" text-anchor="end" fill="#637866" font-size="11">${v}</text>`});let labels=arr.map((r,i)=>`<text x="${x(i)}" y="${H-6}" text-anchor="middle" fill="#637866" font-size="10">${fmtTime(r.received_at||r.timestamp)}</text>`).join('');document.querySelector('#chart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Soil moisture trend chart">${grid}<polygon points="${pad.l},${H-pad.b} ${points} ${x(arr.length-1)},${H-pad.b}" fill="#53b84c" opacity=".13"/><polyline points="${points}" fill="none" stroke="#20824d" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>${arr.map((r,i)=>`<circle cx="${x(i)}" cy="${y(r.soil_moisture_pct)}" r="4" fill="#fff" stroke="#20824d" stroke-width="2"/>`).join('')}${labels}</svg>`}
+async function fetchWeather(){if(!plantpalLocation){document.querySelector('#weather-note').textContent='Location unavailable. Allow location access, then refresh.';return}const note=document.querySelector('#weather-note');note.textContent='Fetching current weather…';try{const q=new URLSearchParams(plantpalLocation);const r=await fetch('/api/v1/weather?'+q.toString());if(!r.ok)throw Error();latestWeather=await r.json();const w=latestWeather;document.querySelector('#weather-condition').textContent=w.conditions||'Current conditions';document.querySelector('#weather-temp').textContent=w.temperature_c==null?'— °C':Number(w.temperature_c).toFixed(1)+' °C';document.querySelector('#weather-range').textContent=`Today's range: ${w.daily_min_c??'—'}° to ${w.daily_max_c??'—'}° C`;document.querySelector('#weather-feels').textContent=w.apparent_temperature_c==null?'—':Number(w.apparent_temperature_c).toFixed(1)+' °C';document.querySelector('#weather-rain').textContent=w.rain_probability_pct==null?'—':w.rain_probability_pct+'%';document.querySelector('#weather-humidity').textContent=w.humidity_pct==null?'—':w.humidity_pct+'%';document.querySelector('#weather-wind').textContent=w.wind_speed_kmh==null?'—':w.wind_speed_kmh+' km/h';note.textContent='Source: Open-Meteo. Outdoor weather, distinct from the DHT11 reading.';document.querySelector('#weather-service-status').textContent='Connected';makeRecommendation()}catch{note.textContent='Weather unavailable. Check internet and try again.';document.querySelector('#weather-service-status').textContent='Unavailable';makeRecommendation()}}
+document.querySelector('#weather-refresh').addEventListener('click',fetchWeather);
+let selectedPlantId = "basil";
+let selectedPlant = null;
+let plantLibrary = [];
+
+function escapeHtml(value){
+ return String(value ?? "").replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+}
+const plantPhotos={
+ basil:{file:'Basil_plant.jpg',page:'https://commons.wikimedia.org/wiki/File:Basil_plant.jpg',label:'Basil · Wikimedia Commons'},
+ parsley:{file:'Parsley_plant_in_a_pot_04.jpg',page:'https://commons.wikimedia.org/wiki/File:Parsley_plant_in_a_pot_04.jpg',label:'Parsley · Wikimedia Commons'},
+ sage:{file:'Sage_-_Salvia_officinalis.jpg',page:'https://commons.wikimedia.org/wiki/File:Sage_-_Salvia_officinalis.jpg',label:'Sage · Wikimedia Commons'},
+ petunia:{file:'Petunia_flower.jpg',page:'https://commons.wikimedia.org/wiki/File:Petunia_flower.jpg',label:'Petunia · Wikimedia Commons'},
+ rose:{file:'Rose_flower_plant.jpg',page:'https://commons.wikimedia.org/wiki/File:Rose_flower_plant.jpg',label:'Rose · Wikimedia Commons'},
+ gardenia:{file:'Gardenia_Jasminoides_Flower.jpg',page:'https://commons.wikimedia.org/wiki/File:Gardenia_Jasminoides_Flower.jpg',label:'Gardenia · Wikimedia Commons'},
+ hibiscus:{file:'Hibiscus_rosa-sinensis_flower.jpg',page:'https://commons.wikimedia.org/wiki/File:Hibiscus_rosa-sinensis_flower.jpg',label:'Hibiscus · Wikimedia Commons'},
+ poinsettia:{file:'Poinsettia_plants.jpg',page:'https://commons.wikimedia.org/wiki/File:Poinsettia_plants.jpg',label:'Poinsettia · Wikimedia Commons'},
+ tomato:{file:'Ripe_tomato_on_tomato_plant_in_home_garden.jpg',page:'https://commons.wikimedia.org/wiki/File:Ripe_tomato_on_tomato_plant_in_home_garden.jpg',label:'Tomato · Wikimedia Commons'},
+ cactus:{file:'Cactus_plant.jpg',page:'https://commons.wikimedia.org/wiki/File:Cactus_plant.jpg',label:'Cactus · Wikimedia Commons'}
+};
+function plantPhotoMarkup(id,name,category){
+ const photo=plantPhotos[id];
+ if(!photo)return `<div class="plant-photo"><small>${escapeHtml(name)} · ${escapeHtml(category)}</small></div>`;
+ const src='https://commons.wikimedia.org/wiki/Special:FilePath/'+encodeURIComponent(photo.file)+'?width=1000';
+ return `<div class="plant-photo"><img src="${src}" alt="Photograph of ${escapeHtml(name)}" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none';this.parentElement.style.background='linear-gradient(145deg,#dcebd5,#f4f7e9)'"><small><a href="${photo.page}" target="_blank" rel="noopener">${photo.label} ↗</a></small></div>`;
+}
+async function loadPlantLibrary(){
+ const select=document.querySelector('#plant-select');
+ try{
+  const [listRes,selectedRes]=await Promise.all([fetch('/api/v1/plants'),fetch('/api/v1/selected-plant')]);
+  if(!listRes.ok||!selectedRes.ok)throw Error('Plant API unavailable');
+  const listData=await listRes.json();
+  const saved=await selectedRes.json();
+  plantLibrary=listData.plants||[];
+  selectedPlantId=saved.plant_id||'basil';
+  select.innerHTML=plantLibrary.map(p=>`<option value="${escapeHtml(p.id)}">${escapeHtml(p.common_name)}</option>`).join('');
+  if(!plantLibrary.some(p=>p.id===selectedPlantId))selectedPlantId=plantLibrary[0]?.id||'basil';
+  select.value=selectedPlantId;
+  await loadSelectedPlant(false);
+ }catch(err){
+  select.innerHTML='<option value="">Plant library unavailable</option>';
+  document.querySelector('#plant-profile').innerHTML='<div class="plant-library-note">Could not load the plant library. Check that plant_library.py is beside main.py and restart the backend.</div>';
+  console.error(err);
+ }
+}
+async function loadSelectedPlant(save=true){
+ const id=document.querySelector('#plant-select').value;
+ if(!id)return;
+ try{
+  const response=await fetch(`/api/v1/plants/${encodeURIComponent(id)}`);
+  if(!response.ok)throw Error('Could not load selected plant');
+  selectedPlant=await response.json();
+  selectedPlantId=id;
+  if(save){
+   const saved=await fetch('/api/v1/selected-plant',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({plant_id:id})});
+   if(!saved.ok)throw Error('Could not save plant selection');
+  }
+  renderPlantProfile();
+  renderTips();
+  makeRecommendation();
+ }catch(err){console.error(err);document.querySelector('#plant-profile').innerHTML='<p class="plant-library-note">Unable to load this plant profile. Please refresh the page.</p>';}
+}
+function renderPlantProfile(){
+ if(!selectedPlant)return;
+ const p=selectedPlant;
+ const tips=(p.care_tips||[]).map(t=>`<div class="plant-tip">🌱 ${escapeHtml(t)}</div>`).join('');
+ const vwc=p.research_reference_vwc_pct==null?'Not assigned':`${p.research_reference_vwc_pct}% VWC`;
+ const ref=p.research_reference||{};
+ const refTitle=ref.title?`${ref.title}${ref.year?` (${ref.year})`:''}`:'Research reference pending verification';
+ const refLink=ref.url?`<a class="source-link" href="${escapeHtml(ref.url)}" target="_blank" rel="noopener">Research reference ↗</a>`:'';
+ document.querySelector('#plant-profile').innerHTML=`
+  ${plantPhotoMarkup(p.id,p.common_name,p.category)}
+  <div class="plant-profile-content">
+   <h2>${escapeHtml(p.common_name)}</h2>
+   <div class="plant-scientific">${escapeHtml(p.scientific_name)}</div>
+   <p class="plant-description">${escapeHtml(p.description)}</p>
+   <div class="plant-facts">
+    <div class="plant-fact"><small>Sunlight</small><strong>${escapeHtml(p.sunlight)}</strong></div>
+    <div class="plant-fact"><small>Watering</small><strong>${escapeHtml(p.watering_guidance)}</strong></div>
+    <div class="plant-fact"><small>Temperature / humidity</small><strong>${escapeHtml(p.temperature_humidity)}</strong></div>
+    <div class="plant-fact"><small>Research moisture reference</small><strong>${escapeHtml(vwc)}</strong></div>
+   </div>
+   <div class="plant-tips-list">${tips}</div>
+   <div class="plant-library-note">${escapeHtml(p.research_reference_label||'Research reference is informational only.')}<br><strong>Study:</strong> ${escapeHtml(refTitle)} ${refLink}<br>Research VWC is not the calibrated ESP32 trigger. Sensor calibration is still pending.</div>
+  </div>`;
+ document.querySelector('#tips-plant-label').textContent=p.common_name+' care tips';
+}
+function makeRecommendation(){
+ const p=selectedPlant;
+ const m=latestTelemetry?.soil_moisture_pct,t=latestTelemetry?.temperature_c,hum=latestTelemetry?.humidity_pct,rain=latestWeather?.rain_probability_pct;
+ let title='Routine check',desc=p?`For ${p.common_name}, inspect the growing medium and plant before watering.`:'Choose a plant to see tailored guidance.',items=[];
+ if(m==null){
+  title='Waiting for live sensor data';
+  items=['Connect ESP32 telemetry to replace demo values.',p?.watering_guidance||'Check soil moisture before watering.',p?.sunlight||'Check the plant light requirements.'];
+  document.querySelector('#recommendation-status').textContent='Demo only';
+ }else{
+  title='Check the growing medium';
+  desc=`Latest soil-moisture estimate: ${Math.round(m)}%. This reading is informational until the sensor is calibrated for the actual growing medium.`;
+  items=['Inspect the soil before watering.',p?.watering_guidance||'Follow the selected plant’s watering guidance.','Do not use the research VWC reference directly as the sensor trigger.'];
+  document.querySelector('#recommendation-status').textContent='Sensor reading · calibration pending';
+ }
+ if(t!=null&&t>=32)items.push(`Plant-area temperature is ${t.toFixed(1)} °C; check for heat stress.`);
+ if(hum!=null&&hum<35)items.push(`Plant-area humidity is ${Math.round(hum)}%; check this plant's humidity needs.`);
+ if(rain!=null&&rain>=60)items.push(`Outdoor rain probability is ${rain}%; it does not mean an indoor pot has been watered.`);
+ document.querySelector('#recommendation-title').textContent=title;
+ document.querySelector('#recommendation-summary').textContent=desc;
+ document.querySelector('#recommendation-list').innerHTML=items.map(x=>`<li>${escapeHtml(x)}</li>`).join('');
+}
+function render(rows,live){const latest=rows[0]||demo[demo.length-1];latestTelemetry=live?latest:null;document.querySelector('#header-mode').innerHTML=`<i></i>${live?'LIVE SENSOR DATA':'DEMO MODE'}`;document.querySelector('#header-mode').classList.toggle('live',live);document.querySelector('#source-tag').textContent=live?'Live telemetry':'Prototype dashboard';document.querySelector('#moist').innerHTML=latest.soil_moisture_pct==null?'—':`${Math.round(latest.soil_moisture_pct)}<small>%</small>`;document.querySelector('#temp').innerHTML=latest.temperature_c==null?'—':`${Number(latest.temperature_c).toFixed(1)}<small>°C</small>`;document.querySelector('#humid').innerHTML=latest.humidity_pct==null?'—':`${Math.round(latest.humidity_pct)}<small>%</small>`;document.querySelector('#status').textContent=live?'Sensor data received':'Demo values';document.querySelector('#record-count').textContent=`${rows.length} records`;document.querySelector('#rows').innerHTML=rows.slice(0,8).map(r=>`<tr><td>${fmtTime(r.received_at||r.timestamp)}</td><td>${r.soil_moisture_pct==null?'—':Math.round(r.soil_moisture_pct)+'%'}</td><td>${r.temperature_c==null?'—':Number(r.temperature_c).toFixed(1)+' °C'}</td><td>${r.humidity_pct==null?'—':Math.round(r.humidity_pct)+'%'}</td><td><span class="source ${live?'live':''}">${live?'ESP32':'Demo'}</span></td></tr>`).join('');drawChart(rows)}
+async function refresh(){try{const r=await fetch('/api/v1/dashboard');if(!r.ok)throw Error();const d=await r.json();if(d.latest)render(d.history||[],true);else render([...demo].reverse(),false)}catch{render([...demo].reverse(),false)}}render([...demo].reverse(),false);refresh();setInterval(refresh,3000);
+function renderTips(){
+ const p=selectedPlant;
+ const grid=document.querySelector('#tips-grid');
+ if(!p){grid.innerHTML='<p class="panel-sub">Select a plant to see its care tips.</p>';return;}
+ const entries=[
+  ['💧','Watering guidance',p.watering_guidance,'Watering'],
+  ['☀️','Light requirements',p.sunlight,'Light'],
+  ['🌡️','Growing environment',p.temperature_humidity,'Environment'],
+  ...(p.care_tips||[]).map((tip,i)=>['🌱',`Care tip ${i+1}`,tip,'Care'])
+ ];
+ grid.innerHTML=entries.map(t=>`<article class="tip-card"><div class="tip-icon">${t[0]}</div><div class="tip-tag">${escapeHtml(t[3])}</div><h3 style="margin-top:8px">${escapeHtml(t[1])}</h3><p>${escapeHtml(t[2])}</p></article>`).join('');
+}
+document.querySelector('#plant-select').addEventListener('change',()=>loadSelectedPlant(true));
+loadPlantLibrary();
+const messages=document.querySelector('#messages');function botReply(text){const q=text.toLowerCase();if(q.includes('water')||q.includes('moist'))return'Check the potting mix before watering rather than following a rigid schedule. Many houseplants need the upper layer to dry first, while some prefer evenly moist soil. Plant type, pot and season matter.';if(q.includes('light')||q.includes('sun'))return'Many foliage houseplants do well in bright, indirect light. Harsh direct sun can scorch some leaves, while very dim spaces can slow growth. Check the needs of your exact plant.';if(q.includes('yellow')||q.includes('leaf'))return'Yellow leaves can have several causes, including overwatering, underwatering, light stress or normal ageing. Check soil moisture, drainage, light and whether several leaves are affected before changing care.';if(q.includes('humidity')||q.includes('brown'))return'Brown leaf tips can be related to dry air, watering issues or water quality. Check the plant’s specific humidity needs and inspect the soil and leaf pattern before making changes.';if(q.includes('plant')||q.includes('water')||q.includes('moist'))return selectedPlant?`For ${selectedPlant.common_name}: ${selectedPlant.watering_guidance}`:'Check the potting mix before watering.';return'I’m only a local chatbot preview, so I don’t have a connected AI model yet. As a safe starting point, check your plant’s soil moisture, light and drainage, then compare them with guidance for the exact plant species.'}
+function addMessage(text,who){const el=document.createElement('div');el.className='message '+who;el.textContent=text;messages.appendChild(el);messages.scrollTop=messages.scrollHeight}
+function sendChat(text){const t=(text||'').trim();if(!t)return;addMessage(t,'user');document.querySelector('#chat-input').value='';setTimeout(()=>addMessage(botReply(t),'bot'),250)}
+document.querySelector('#chat-form').addEventListener('submit',e=>{e.preventDefault();sendChat(document.querySelector('#chat-input').value)});document.querySelectorAll('[data-prompt]').forEach(b=>b.addEventListener('click',()=>sendChat(b.dataset.prompt)));
+</script>
+</body></html>

@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from threading import Lock, Timer
 import json
@@ -199,7 +199,7 @@ def queue_watering_command():
             UPDATE device_commands
             SET status='failed', completed_at=?, detail='Device completion timeout'
             WHERE status='running' AND claimed_at < ?
-        """, (now_text, (now - __import__("datetime").timedelta(seconds=30)).isoformat()))
+        """, (now_text, (now - timedelta(seconds=30)).isoformat()))
         active = conn.execute("""
             SELECT id, status FROM device_commands
             WHERE device_id='plantpal-esp32' AND status IN ('pending','running')

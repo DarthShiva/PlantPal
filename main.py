@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from threading import Lock, Timer
 import json
@@ -18,12 +18,17 @@ from plant_library import PLANTS, get_plant, list_plants
 
 BASE = Path(__file__).resolve().parent
 DB_PATH = BASE / "plantpal.db"
-app = FastAPI(title="PlantPal", version="0.5.0")
+app = FastAPI(title="PlantPal", version="0.6.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=False, allow_methods=["*"], allow_headers=["*"])
 lock = Lock()
 
 class PlantSelection(BaseModel):
     plant_id: str = Field(min_length=1, max_length=50)
+
+
+class WateringCompletion(BaseModel):
+    success: bool
+    detail: Optional[str] = Field(default=None, max_length=200)
 
 
 class Telemetry(BaseModel):
@@ -34,6 +39,21 @@ class Telemetry(BaseModel):
     humidity_pct: Optional[float] = Field(default=None, ge=0, le=100)
     sensor_ok: bool = True
     timestamp: Optional[str] = None
+
+def expire_stale_commands(conn):
+    """Release commands that the device did not claim/finish in the expected window."""
+    now = datetime.now(timezone.utc)
+    conn.execute("""
+        UPDATE device_commands
+        SET status='failed', completed_at=?, detail='ESP32 did not claim command within 20 seconds'
+        WHERE status='pending' AND created_at < ?
+    """, (now.isoformat(), (now - timedelta(seconds=20)).isoformat()))
+    conn.execute("""
+        UPDATE device_commands
+        SET status='failed', completed_at=?, detail='ESP32 did not acknowledge completion within 30 seconds'
+        WHERE status='running' AND claimed_at < ?
+    """, (now.isoformat(), (now - timedelta(seconds=30)).isoformat()))
+
 
 def connect_db():
     conn = sqlite3.connect(DB_PATH, timeout=10)
@@ -56,6 +76,20 @@ def init_db():
             )
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_telemetry_received_at ON telemetry(received_at DESC)")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS device_commands (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                device_id TEXT NOT NULL,
+                command TEXT NOT NULL,
+                duration_ms INTEGER NOT NULL DEFAULT 10000,
+                status TEXT NOT NULL DEFAULT 'pending',
+                created_at TEXT NOT NULL,
+                claimed_at TEXT,
+                completed_at TEXT,
+                detail TEXT
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_device_commands_status ON device_commands(device_id, status, id)")
         conn.execute("""
             CREATE TABLE IF NOT EXISTS app_settings (
                 setting_key TEXT PRIMARY KEY,
@@ -169,6 +203,80 @@ def receive_telemetry(data: Telemetry):
               row["humidity_pct"], int(row["sensor_ok"]), row["timestamp"], row["received_at"]))
         conn.commit()
     return {"accepted": True, "latest": row}
+
+@app.post("/api/v1/watering/command")
+def queue_watering_command():
+    """Queue one fixed 10-second manual watering request."""
+    now = datetime.now(timezone.utc)
+    now_text = now.isoformat()
+    with lock, connect_db() as conn:
+        expire_stale_commands(conn)
+        active = conn.execute("""
+            SELECT id, status FROM device_commands
+            WHERE device_id='plantpal-esp32' AND status IN ('pending','running')
+            ORDER BY id DESC LIMIT 1
+        """).fetchone()
+        if active:
+            raise HTTPException(status_code=409, detail=f"Watering command {active['id']} is already {active['status']}")
+        recent = conn.execute("""
+            SELECT created_at FROM device_commands
+            WHERE device_id='plantpal-esp32' ORDER BY id DESC LIMIT 1
+        """).fetchone()
+        if recent and (now - datetime.fromisoformat(recent["created_at"])).total_seconds() < 60:
+            raise HTTPException(status_code=429, detail="Please wait before requesting another watering cycle")
+        cur = conn.execute("""
+            INSERT INTO device_commands (device_id, command, duration_ms, status, created_at)
+            VALUES ('plantpal-esp32', 'water', 10000, 'pending', ?)
+        """, (now_text,))
+        command_id = cur.lastrowid
+        conn.commit()
+    return {"queued": True, "command_id": command_id, "duration_ms": 10000, "status": "pending"}
+
+
+@app.get("/api/v1/device/command")
+def get_device_command(device_id: str = Query(default="plantpal-esp32", max_length=80)):
+    """Claim the next pending command once for the device."""
+    with lock, connect_db() as conn:
+        row = conn.execute("""
+            SELECT id, command, duration_ms FROM device_commands
+            WHERE device_id=? AND status='pending' ORDER BY id ASC LIMIT 1
+        """, (device_id,)).fetchone()
+        if row is None:
+            return {"command": None}
+        claimed_at = datetime.now(timezone.utc).isoformat()
+        conn.execute("UPDATE device_commands SET status='running', claimed_at=? WHERE id=? AND status='pending'",
+                     (claimed_at, row["id"]))
+        conn.commit()
+    return {"command": {"id": row["id"], "action": row["command"], "duration_ms": row["duration_ms"]}}
+
+
+@app.post("/api/v1/device/command/{command_id}/complete")
+def complete_device_command(command_id: int, result: WateringCompletion):
+    completed_at = datetime.now(timezone.utc).isoformat()
+    status = "completed" if result.success else "failed"
+    with connect_db() as conn:
+        cur = conn.execute("""
+            UPDATE device_commands SET status=?, completed_at=?, detail=?
+            WHERE id=? AND status='running'
+        """, (status, completed_at, result.detail, command_id))
+        if cur.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Active command not found")
+        conn.commit()
+    return {"recorded": True, "command_id": command_id, "status": status}
+
+
+@app.get("/api/v1/watering/status")
+def watering_status():
+    with connect_db() as conn:
+        expire_stale_commands(conn)
+        conn.commit()
+        row = conn.execute("""
+            SELECT id, status, created_at, completed_at, detail, duration_ms
+            FROM device_commands WHERE device_id='plantpal-esp32'
+            ORDER BY id DESC LIMIT 1
+        """).fetchone()
+    return {"latest": dict(row) if row else None}
+
 
 @app.get("/api/v1/dashboard")
 def dashboard():

@@ -72,4 +72,4 @@ Extract this archive into a new folder named `PlantPal_Weather_SmartCare_FIXED`.
 - `POST /api/v1/device/command/{command_id}/complete` — ESP32 reports completion/failure.
 - `GET /api/v1/watering/status` — dashboard reads the most recent watering status.
 
-Official board reference: [Espressif ESP32-S2-DevKitM-1 documentation](https://docs.espressif.com/projects/esp-idf/en/v5.1/esp32s2/hw-reference/esp32s2/user-guide-devkitm-1.html).
+Official board reference: [Espressif ESP32-S2-DevKitM-1 documentation](https://docs.espressif.com/projects/esp-idf/en/v5.1/esp32s2/esp-idf-en-v5.1-esp32s2.pdf#page=24).

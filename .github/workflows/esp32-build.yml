@@ -23,4 +23,7 @@ jobs:
       - name: Install ArduinoJson 7
         run: arduino-cli lib install ArduinoJson
       - name: Compile PlantPal firmware
-        run: arduino-cli compile --fqbn esp32:esp32:esp32s2 esp32/plantpal_esp32.ino
+        run: |
+          mkdir -p /tmp/PlantPalFirmware
+          cp esp32/plantpal_esp32.ino /tmp/PlantPalFirmware/PlantPalFirmware.ino
+          arduino-cli compile --fqbn esp32:esp32:esp32s2 /tmp/PlantPalFirmware

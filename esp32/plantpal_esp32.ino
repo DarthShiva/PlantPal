@@ -126,8 +126,13 @@ void pollCommands() {
 
 void setup() {
   // Inactive relay state is applied before networking starts.
-  pinMode(RELAY_PIN, OUTPUT);
-  digitalWrite(RELAY_PIN, RELAY_ACTIVE_LOW ? HIGH : LOW);
+  if (PUMP_OUTPUT_ENABLED) {
+    pinMode(RELAY_PIN, OUTPUT);
+    digitalWrite(RELAY_PIN, RELAY_ACTIVE_LOW ? HIGH : LOW);
+  } else {
+    // Keep the relay signal high-impedance until trigger logic is verified.
+    pinMode(RELAY_PIN, INPUT);
+  }
   Serial.begin(115200);
   delay(800);
   analogReadResolution(12);

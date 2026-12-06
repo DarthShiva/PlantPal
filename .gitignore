@@ -1,10 +1,27 @@
-﻿__pycache__/
+
+# Python generated files
+__pycache__/
 *.py[cod]
+
+# Virtual environments
 .venv/
 venv/
+env/
+
+# Local databases
 *.db
 *.sqlite3
+
+# Secrets and environment variables
 .env
 .env.*
-PlantPal_Plant_Library_Photo_Update.zip
+
+# Downloaded archives
+*.zip
+
+# Old nested project backup
 PlantPal_Weather_SmartCare_FIXED/
+
+# IDE files
+.vscode/
+

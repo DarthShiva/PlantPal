@@ -156,7 +156,7 @@ void loop() {
 
   connectWiFi();
 
-  if (now - lastTelemetryAt >= TELEMETRY_INTERVAL_MS) {
+  if (!pumpRunning && now - lastTelemetryAt >= TELEMETRY_INTERVAL_MS) {
     lastTelemetryAt = now;
     lastSoilRaw = analogRead(SOIL_PIN);
     Serial.printf("[Sensor] Soil raw ADC: %d\n", lastSoilRaw);

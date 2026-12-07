@@ -1,0 +1,26 @@
+name: ESP32-S2 firmware compile
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - name: Configure Espressif board index
+        run: arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+      - name: Install ESP32 core and ArduinoJson
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32
+          arduino-cli lib install ArduinoJson
+      - name: Compile for ESP32-S2
+        run: |
+          mkdir -p /tmp/PlantPalFirmware
+          cp esp32/plantpal_esp32.ino /tmp/PlantPalFirmware/PlantPalFirmware.ino
+          arduino-cli compile --fqbn esp32:esp32:esp32s2 /tmp/PlantPalFirmware

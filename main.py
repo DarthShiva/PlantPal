@@ -294,14 +294,26 @@ def request_watering(request: WateringRequest):
 
 @app.get("/api/v1/watering/status")
 def watering_status(device_id: str = Query(default="plantpal-esp32", min_length=1, max_length=80)):
+    now = datetime.now(timezone.utc)
+    cutoff = (now - timedelta(seconds=25)).isoformat()
     with connect_db() as conn:
         expire_stale_watering_commands(conn)
         row = conn.execute(
             "SELECT * FROM watering_commands WHERE device_id=? ORDER BY id DESC LIMIT 1",
             (device_id,)
         ).fetchone()
+        telemetry = conn.execute(
+            "SELECT received_at FROM telemetry WHERE device_id=? ORDER BY id DESC LIMIT 1",
+            (device_id,)
+        ).fetchone()
     item = command_dict(row)
-    return {"command": item, "active": bool(item and item["status"] in ("queued", "dispatched", "started"))}
+    online = bool(telemetry and telemetry["received_at"] >= cutoff)
+    return {
+        "command": item,
+        "active": bool(item and item["status"] in ("queued", "dispatched", "started")),
+        "device_online": online,
+        "last_seen": telemetry["received_at"] if telemetry else None
+    }
 
 
 @app.get("/api/v1/device/command")

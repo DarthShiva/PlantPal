@@ -6,7 +6,7 @@
 - Persistent local SQLite database (`plantpal.db`) for telemetry. Records survive application restarts.
 - Existing telemetry API retained: `POST /api/v1/telemetry`, `GET /api/v1/dashboard`, `GET /api/v1/history`.
 - Rule-based care recommendations use selected plant, live soil moisture/temperature/humidity when available, and weather context.
-- Existing Overview, Daily Tips, chatbot preview and ESP32 firmware template retained.
+- Existing Overview, Daily Tips and chatbot preview retained. ESP32 telemetry and dashboard-triggered manual watering are included in the Review 3 firmware.
 
 ## Start
 1. Extract the ZIP into a new folder.
@@ -35,11 +35,11 @@ The dashboard includes a **Water Now · 10 sec** control. It is enabled only whi
 | GET | `/api/v1/device/command` | ESP32 polls for a command |
 | POST | `/api/v1/device/command/{command_id}/ack` | ESP32 acknowledges started/completed/failed |
 
-The backend rejects commands when the ESP32 is offline, another watering command is active, or the short cooldown is in effect. The ESP32 stores the last handled command ID in non-volatile preferences so a reboot does not replay an already accepted command. The relay is switched OFF at boot and a local ESP timer switches it OFF after 10 seconds; this cutoff does not depend on the browser or Wi-Fi remaining connected.
+The backend rejects commands when the ESP32 is offline, another watering command is active, or the short cooldown is in effect. The ESP32 stores the last handled command ID in non-volatile preferences so a reboot does not replay an already accepted command. The firmware defaults to `PUMP_OUTPUT_ENABLED = false`; set it to `true` only after relay-only tests confirm the input polarity and local timer operation. The relay is switched OFF at boot and a local ESP timer switches it OFF after 10 seconds; this cutoff does not depend on the browser or Wi-Fi remaining connected.
 
 ### ESP32 setup
 
-1. Install the Arduino libraries: **ArduinoJson**, **DHT sensor library by Adafruit**, and **Adafruit Unified Sensor**.
+1. Install **ArduinoJson 7.x** in Arduino Library Manager. The Review 3 firmware does not require the DHT11 library.
 2. Open `esp32/plantpal_esp32.ino`.
 3. Set `WIFI_SSID`, `WIFI_PASSWORD`, and `LAPTOP_IP`.
 4. Confirm the laptop and ESP32 are on the same Wi-Fi/hotspot.
@@ -51,7 +51,7 @@ The backend rejects commands when the ESP32 is offline, another watering command
 - Capacitive soil sensor: VCC → 3V3, GND → GND, OUT → GPIO4.
 - Optional DHT11 module: VCC → 3V3, GND → GND, DATA → GPIO5.
 - Relay module: IN1 → GPIO7, VCC → regulated 5V, GND → ESP32 GND.
-- Relay polarity is configured by `RELAY_ACTIVE_LOW` in the firmware. Verify the relay's input logic before connecting the pump.
+- Relay polarity is configured by `RELAY_ACTIVE_LOW` in the firmware. Verify the relay's input logic before connecting the pump. The two-channel module's IN1 is used; IN2 is unused.
 
 **Pump power is separate from ESP32 power.** For a low-voltage DC pump, use a suitable external supply rated for its voltage and startup current. Route supply positive through relay COM and NO to pump positive; connect pump negative to supply negative. Do not power the pump from an ESP32 pin or 3V3 rail. Verify the relay contact rating and module input compatibility first. Add suitable motor suppression if the pump does not already include it.
 
@@ -60,7 +60,7 @@ This is a local-network prototype, not an internet-exposed control system. Do no
 ## Limitations
 - SQLite is used as a zero-configuration persistent database for now; migration to MySQL can be done once the flow is stable.
 - Weather needs internet and browser location permission. Outdoor weather is separate from DHT11 ambient readings.
-- Recommendations are general rule-based guidance, not an AI diagnosis. Plant moisture thresholds are starter values and must be calibrated.
+- Recommendations are general rule-based guidance, not an AI diagnosis. Plant moisture thresholds are not enabled; raw ADC values are shown until the sensor is calibrated in the actual potting medium.
 - USB serial reader is not automatically integrated in this ZIP; it must be connected to the exact COM port and firmware output separately.
 - End-to-end hardware operation, relay polarity, and pump power compatibility must be bench-tested before attaching the pump.
 

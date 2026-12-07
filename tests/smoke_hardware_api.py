@@ -74,14 +74,12 @@ def run():
             assert status["command"]["status"] == "completed"
             assert status["device_online"] is True
 
-            # A completed command cannot be started again.
-            expect_http_error(
-                lambda: main.acknowledge_device_command(
-                    command_id,
-                    CommandAcknowledgement(status="started"),
-                ),
-                409,
+            # A repeated start acknowledgement is idempotent and cannot reactivate hardware.
+            repeated_start = main.acknowledge_device_command(
+                command_id,
+                CommandAcknowledgement(status="started"),
             )
+            assert repeated_start["status"] == "completed"
         finally:
             main.DB_PATH = original_db_path
 

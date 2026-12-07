@@ -55,6 +55,18 @@ footer{padding:24px 0 4px;color:#718574;font-size:11px;display:flex;justify-cont
 .plant-select-wrap label{font-size:12px;color:#536b58;font-weight:800}
 @media(max-width:700px){.plant-profile{grid-template-columns:1fr}.plant-photo{min-height:220px}.plant-photo img{min-height:220px}.plant-tips-list{grid-template-columns:1fr}}
 
+
+.watering-panel{display:grid;grid-template-columns:1fr auto;gap:16px;align-items:center;margin:0 0 17px}
+.watering-controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.water-button{border:0;border-radius:12px;background:var(--forest);color:#fff;padding:13px 19px;font-weight:800;min-width:150px;box-shadow:0 5px 14px #17643822}
+.water-button:hover:not(:disabled){background:var(--deep)}
+.water-button:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+.watering-status{font-size:12px;font-weight:800;color:var(--forest);background:#e8f3e3;border-radius:20px;padding:8px 11px}
+.watering-status.offline{color:#805d17;background:#fff3d9}
+.watering-status.running{color:#176438;background:#dff2d9}
+.watering-help{font-size:12px;line-height:1.55;color:var(--muted);margin:8px 0 0}
+@media(max-width:650px){.watering-panel{grid-template-columns:1fr}.watering-controls{align-items:stretch}.water-button{width:100%}}
+
 </style>
 </head>
 <body><div class="app">
@@ -114,6 +126,13 @@ footer{padding:24px 0 4px;color:#718574;font-size:11px;display:flex;justify-cont
   <article class="metric" style="--tint:#e8edc9"><div class="metric-top"><span class="metric-icon">☀</span><label>LIGHT INTENSITY</label></div><div class="metric-value">—</div><div class="metric-sub">Light sensor not connected</div></article>
  </section>
  <article class="panel" style="margin-bottom:17px"><div class="panel-head"><div><h3>Smart care recommendation</h3><p class="panel-sub">Rule-based guidance using plant choice, sensor readings and weather context.</p></div><span class="small-tag" id="recommendation-status">Waiting for data</span></div><div class="care-recommendation"><h3 id="recommendation-title">Check your plant's conditions</h3><p id="recommendation-summary">Choose a plant on Daily tips and connect sensor data for tailored guidance.</p><ul id="recommendation-list"><li>Check soil moisture before watering.</li><li>Confirm light and drainage requirements.</li></ul></div><div class="weather-note">General starter guidance, not an AI diagnosis. Moisture thresholds need calibration for your plant, soil and sensor.</div></article>
+ <article class="panel watering-panel" id="watering-panel">
+  <div>
+   <div class="panel-head"><div><h3>Manual watering control</h3><p class="panel-sub">Send a one-time watering command to your connected PlantPal device.</p></div><span class="watering-status offline" id="watering-status">Checking ESP32…</span></div>
+   <p class="watering-help" id="watering-help">The ESP32 must be online. Each request runs the pump for a fixed 10 seconds; the ESP32 switches it off locally.</p>
+  </div>
+  <div class="watering-controls"><button class="water-button" id="water-now" type="button" disabled>💧 Water Now · 10 sec</button></div>
+ </article>
  <section class="content-grid">
   <article class="panel"><div class="panel-head"><div><h3>Moisture through the day</h3><p class="panel-sub">Recent samples · demo chart until sensor data arrives</p></div><span class="small-tag">History</span></div><div id="chart" class="chart"></div><p class="panel-sub">A sensor's percentage is only an estimate until calibrated for your sensor and soil.</p></article>
   <article class="panel"><h3>Care snapshot</h3><p class="panel-sub">A simple overview of connected and planned features.</p><div class="care-row"><span>Current readings</span><strong id="status">Demo values</strong></div><div class="care-row"><span>Watering automation</span><strong>Not enabled</strong></div><div class="care-row"><span>Weather service</span><strong id="weather-service-status">Not connected</strong></div><div class="care-row"><span>PlantPal Chat</span><strong>Preview only</strong></div><div class="care-note"><strong>🌿 A gentle reminder</strong>Check the soil before watering. A fixed schedule can overwater some plants; their needs vary with light, temperature and potting mix.</div></article>
@@ -262,6 +281,53 @@ function makeRecommendation(){
 }
 function render(rows,live){const latest=rows[0]||demo[demo.length-1];latestTelemetry=live?latest:null;document.querySelector('#header-mode').innerHTML=`<i></i>${live?'LIVE SENSOR DATA':'DEMO MODE'}`;document.querySelector('#header-mode').classList.toggle('live',live);document.querySelector('#source-tag').textContent=live?'Live telemetry':'Prototype dashboard';document.querySelector('#moist').innerHTML=latest.soil_moisture_pct==null?'—':`${Math.round(latest.soil_moisture_pct)}<small>%</small>`;document.querySelector('#temp').innerHTML=latest.temperature_c==null?'—':`${Number(latest.temperature_c).toFixed(1)}<small>°C</small>`;document.querySelector('#humid').innerHTML=latest.humidity_pct==null?'—':`${Math.round(latest.humidity_pct)}<small>%</small>`;document.querySelector('#status').textContent=live?'Sensor data received':'Demo values';document.querySelector('#record-count').textContent=`${rows.length} records`;document.querySelector('#rows').innerHTML=rows.slice(0,8).map(r=>`<tr><td>${fmtTime(r.received_at||r.timestamp)}</td><td>${r.soil_moisture_pct==null?'—':Math.round(r.soil_moisture_pct)+'%'}</td><td>${r.temperature_c==null?'—':Number(r.temperature_c).toFixed(1)+' °C'}</td><td>${r.humidity_pct==null?'—':Math.round(r.humidity_pct)+'%'}</td><td><span class="source ${live?'live':''}">${live?'ESP32':'Demo'}</span></td></tr>`).join('');drawChart(rows)}
 async function refresh(){try{const r=await fetch('/api/v1/dashboard');if(!r.ok)throw Error();const d=await r.json();if(d.latest)render(d.history||[],true);else render([...demo].reverse(),false)}catch{render([...demo].reverse(),false)}}render([...demo].reverse(),false);refresh();setInterval(refresh,3000);
+const waterButton=document.querySelector('#water-now');
+let wateringRequestPending=false;
+function describeWateringState(data){
+ const statusEl=document.querySelector('#watering-status');
+ const helpEl=document.querySelector('#watering-help');
+ const command=data.command;
+ const online=!!data.device_online;
+ waterButton.disabled=!online||wateringRequestPending||!!data.active;
+ statusEl.className='watering-status'+(!online?' offline':(command&&command.status==='started'?' running':''));
+ if(!online){statusEl.textContent='ESP32 offline';helpEl.textContent='Waiting for fresh telemetry from the ESP32. Check that the board and laptop are on the same Wi-Fi network.';return}
+ if(!command){statusEl.textContent='Device online · Ready';helpEl.textContent='Press Water Now to run the pump for 10 seconds. A short cooldown prevents repeated watering commands.';return}
+ const labels={queued:'Command queued',dispatched:'Command sent to ESP32',started:'Pump running · 10-second cycle',completed:'Watering cycle completed',failed:'Watering failed'};
+ statusEl.textContent=labels[command.status]||command.status;
+ helpEl.textContent=command.message||(command.status==='completed'?'The ESP32 confirmed that the pump cycle finished and switched the relay off.':command.status==='failed'?'The device did not complete the watering cycle. Check the ESP32 and relay.':'Waiting for the ESP32 to acknowledge the command.');
+}
+async function refreshWatering(){
+ try{
+  const r=await fetch('/api/v1/watering/status?device_id=plantpal-esp32');
+  if(!r.ok)throw Error('Could not read watering status');
+  describeWateringState(await r.json());
+ }catch{
+  waterButton.disabled=true;
+  document.querySelector('#watering-status').textContent='API unavailable';
+  document.querySelector('#watering-status').className='watering-status offline';
+ }
+}
+waterButton.addEventListener('click',async()=>{
+ if(wateringRequestPending||waterButton.disabled)return;
+ wateringRequestPending=true;waterButton.disabled=true;
+ document.querySelector('#watering-status').textContent='Sending request…';
+ document.querySelector('#watering-help').textContent='PlantPal is sending a 10-second watering command to the ESP32.';
+ try{
+  const r=await fetch('/api/v1/watering',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({device_id:'plantpal-esp32',duration_seconds:10})});
+  const data=await r.json();
+  if(!r.ok)throw Error(data.detail||'Watering request was rejected');
+  document.querySelector('#watering-status').textContent='Command queued';
+  document.querySelector('#watering-help').textContent='Command accepted. Waiting for the ESP32…';
+ }catch(err){
+  document.querySelector('#watering-status').textContent='Request not sent';
+  document.querySelector('#watering-help').textContent=err.message;
+ }finally{
+  wateringRequestPending=false;
+  await refreshWatering();
+ }
+});
+refreshWatering();setInterval(refreshWatering,1500);
+
 function renderTips(){
  const p=selectedPlant;
  const grid=document.querySelector('#tips-grid');

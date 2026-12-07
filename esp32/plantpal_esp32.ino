@@ -3,6 +3,7 @@
 #include <ArduinoJson.h>
 #include <Preferences.h>
 #include <esp_timer.h>
+#include <driver/gpio.h>
 #include <DHT.h>
 
 // PlantPal Review 3 firmware

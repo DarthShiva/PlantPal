@@ -171,6 +171,9 @@ void pollWateringCommand() {
         if (!PUMP_OUTPUT_ENABLED) {
           Serial.println("[Safety] Water request received, but pump output is disabled in firmware.");
           failedAckPending = true;
+        } else if (pumpTimer == nullptr) {
+          failedAckPending = true;
+          Serial.println("[Safety] Pump timer unavailable; relay was not activated.");
         } else {
           relayOn();
           pumpCutoffFired = false;

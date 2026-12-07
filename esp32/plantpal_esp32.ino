@@ -1,67 +1,81 @@
+/*
+ * PlantPal ESP32-S2 firmware — Review 3 hardware integration
+ * Board: ESP32-S2-DevKitM-1
+ *
+ * Soil sensor: 3V3 / GND / AO -> GPIO4 (ADC1)
+ * Relay channel 1: IN1 -> GPIO7 (verify 3.3V trigger compatibility)
+ * Relay channel 2: unused
+ *
+ * PUMP_OUTPUT_ENABLED defaults to false. Set true only after relay-only
+ * testing confirms the relay input polarity and safe OFF state.
+ */
 #include <WiFi.h>
 #include <HTTPClient.h>
 #include <ArduinoJson.h>
 #include <Preferences.h>
 #include <esp_timer.h>
 #include <driver/gpio.h>
-#include <DHT.h>
 
-// PlantPal Review 3 firmware
-// Libraries: ArduinoJson, DHT sensor library by Adafruit, Adafruit Unified Sensor
+// -------- USER CONFIGURATION --------
 const char* WIFI_SSID = "YOUR_WIFI_NAME";
 const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
 const char* LAPTOP_IP = "YOUR_LAPTOP_IP";
 const char* DEVICE_ID = "plantpal-esp32";
 
-String telemetryUrl() { return String("http://") + LAPTOP_IP + ":8002/api/v1/telemetry"; }
-String commandUrl() { return String("http://") + LAPTOP_IP + ":8002/api/v1/device/command?device_id=" + DEVICE_ID; }
-String ackUrl(int id) { return String("http://") + LAPTOP_IP + ":8002/api/v1/device/command/" + id + "/ack"; }
+constexpr uint16_t API_PORT = 8002;
+constexpr uint8_t SOIL_PIN = 4;       // ADC1_CH3 on ESP32-S2
+constexpr uint8_t RELAY_PIN = 7;      // Relay IN1
+constexpr bool RELAY_ACTIVE_LOW = true; // Verify on your exact relay module
+constexpr bool PUMP_OUTPUT_ENABLED = false; // Enable only after relay-only test
 
-#define SOIL_PIN 4
-#define DHT_PIN 5
-#define DHT_TYPE DHT11
-#define RELAY_PIN 7
+constexpr unsigned long TELEMETRY_INTERVAL_MS = 5000;
+constexpr unsigned long COMMAND_POLL_INTERVAL_MS = 1500;
+constexpr unsigned long ACK_RETRY_INTERVAL_MS = 1500;
+constexpr uint64_t PUMP_RUN_TIME_US = 10000000ULL;
 
-// Most common relay boards are active LOW. Change to false only if your
-// relay module is confirmed active HIGH.
-const bool RELAY_ACTIVE_LOW = true;
-const int DRY_RAW = 3000; // EXAMPLE only: calibrate with your sensor and soil
-const int WET_RAW = 1400; // EXAMPLE only: calibrate with your sensor and soil
+String baseUrl() { return String("http://") + LAPTOP_IP + ":" + String(API_PORT); }
+String telemetryUrl() { return baseUrl() + "/api/v1/telemetry"; }
+String commandUrl() { return baseUrl() + "/api/v1/device/command?device_id=" + DEVICE_ID; }
+String ackUrl(int id) { return baseUrl() + "/api/v1/device/command/" + String(id) + "/ack"; }
 
-const unsigned long TELEMETRY_INTERVAL_MS = 5000;
-const unsigned long COMMAND_POLL_INTERVAL_MS = 1500;
-const uint32_t WATER_DURATION_MS = 10000;
-
-DHT dht(DHT_PIN, DHT_TYPE);
 Preferences preferences;
 esp_timer_handle_t pumpTimer = nullptr;
-unsigned long lastTelemetry = 0;
-unsigned long lastCommandPoll = 0;
+unsigned long lastTelemetryAt = 0;
+unsigned long lastCommandPollAt = 0;
+unsigned long lastAckAttemptAt = 0;
 bool pumpRunning = false;
+volatile bool pumpCutoffFired = false;
 int activeCommandId = -1;
+int lastHandledCommandId = 0;
+bool startedAckPending = false;
+bool completedAckPending = false;
+bool failedAckPending = false;
+int lastSoilRaw = 0;
+
+void relayWriteOffFromTimer() {
+  gpio_set_level((gpio_num_t)RELAY_PIN, RELAY_ACTIVE_LOW ? 1 : 0);
+  pumpCutoffFired = true;
+}
+
+void pumpTimerCallback(void* arg) {
+  relayWriteOffFromTimer();
+}
 
 void relayOff() {
-  digitalWrite(RELAY_PIN, RELAY_ACTIVE_LOW ? HIGH : LOW);
+  if (PUMP_OUTPUT_ENABLED) digitalWrite(RELAY_PIN, RELAY_ACTIVE_LOW ? HIGH : LOW);
   pumpRunning = false;
-  activeCommandId = -1;
 }
 
 void relayOn() {
-  digitalWrite(RELAY_PIN, RELAY_ACTIVE_LOW ? LOW : HIGH);
+  if (PUMP_OUTPUT_ENABLED) digitalWrite(RELAY_PIN, RELAY_ACTIVE_LOW ? LOW : HIGH);
   pumpRunning = true;
 }
 
-// Runs independently of HTTP/Wi-Fi calls. It turns the relay off after
-// exactly 10 seconds even if the main loop is waiting on a network request.
-void pumpTimerCallback(void* arg) {
-  gpio_set_level((gpio_num_t)RELAY_PIN, RELAY_ACTIVE_LOW ? 1 : 0);
-}
-
-void postAcknowledgement(int commandId, const char* status, const char* message) {
-  if (WiFi.status() != WL_CONNECTED) return;
+bool postAcknowledgement(int commandId, const char* status, const char* message) {
+  if (WiFi.status() != WL_CONNECTED || commandId < 0) return false;
   HTTPClient http;
-  http.setTimeout(1200);
-  http.begin(ackUrl(commandId));
+  http.setTimeout(1800);
+  if (!http.begin(ackUrl(commandId))) return false;
   http.addHeader("Content-Type", "application/json");
   StaticJsonDocument<256> doc;
   doc["device_id"] = DEVICE_ID;
@@ -69,55 +83,73 @@ void postAcknowledgement(int commandId, const char* status, const char* message)
   doc["message"] = message;
   String body;
   serializeJson(doc, body);
-  http.POST(body);
+  int code = http.POST(body);
   http.end();
+  Serial.printf("[ACK] %s command #%d -> HTTP %d\n", status, commandId, code);
+  return code >= 200 && code < 300;
 }
 
-float moisturePct(int raw) {
-  float p = (float)(DRY_RAW - raw) * 100.0f / (DRY_RAW - WET_RAW);
-  return constrain(p, 0.0f, 100.0f);
+void serviceAcknowledgements() {
+  if (WiFi.status() != WL_CONNECTED) return;
+  unsigned long now = millis();
+  if (now - lastAckAttemptAt < ACK_RETRY_INTERVAL_MS) return;
+  lastAckAttemptAt = now;
+
+  if (failedAckPending) {
+    if (postAcknowledgement(activeCommandId, "failed", "Pump output disabled; relay has not been activated")) {
+      failedAckPending = false;
+      activeCommandId = -1;
+    }
+    return;
+  }
+  if (startedAckPending) {
+    if (postAcknowledgement(activeCommandId, "started", "Pump activated; ESP32 local 10-second cutoff armed")) {
+      startedAckPending = false;
+    }
+    return;
+  }
+  if (completedAckPending && !startedAckPending) {
+    if (postAcknowledgement(activeCommandId, "completed", "10-second cycle finished; relay switched OFF locally")) {
+      completedAckPending = false;
+      activeCommandId = -1;
+    }
+  }
 }
 
 void sendTelemetry() {
   if (WiFi.status() != WL_CONNECTED) return;
-  int raw = analogRead(SOIL_PIN);
-  float t = dht.readTemperature();
-  float h = dht.readHumidity();
-  bool dhtOk = !isnan(t) && !isnan(h);
+  lastSoilRaw = analogRead(SOIL_PIN);
 
   StaticJsonDocument<256> doc;
   doc["device_id"] = DEVICE_ID;
-  doc["soil_raw"] = raw;
-  doc["soil_moisture_pct"] = moisturePct(raw);
-  // Soil sensing is independent of the optional DHT11.
+  doc["soil_raw"] = lastSoilRaw;
+  // Do not publish a fabricated percentage before calibration in the actual pot.
+  doc["soil_moisture_pct"] = nullptr;
+  doc["temperature_c"] = nullptr; // DHT11 is not part of this Review 3 wiring
+  doc["humidity_pct"] = nullptr;
   doc["sensor_ok"] = true;
-  if (dhtOk) {
-    doc["temperature_c"] = t;
-    doc["humidity_pct"] = h;
-  } else {
-    doc["temperature_c"] = nullptr;
-    doc["humidity_pct"] = nullptr;
-  }
+
   String body;
   serializeJson(doc, body);
-
   HTTPClient http;
-  http.setTimeout(1500);
-  http.begin(telemetryUrl());
+  http.setTimeout(2500);
+  if (!http.begin(telemetryUrl())) return;
   http.addHeader("Content-Type", "application/json");
   int code = http.POST(body);
-  Serial.printf("Telemetry POST status=%d soil_raw=%d\n", code, raw);
+  Serial.printf("[Telemetry] HTTP %d | soil raw ADC=%d\n", code, lastSoilRaw);
   http.end();
 }
 
-void checkForWateringCommand() {
-  if (WiFi.status() != WL_CONNECTED || pumpRunning) return;
+void pollWateringCommand() {
+  if (WiFi.status() != WL_CONNECTED || pumpRunning ||
+      startedAckPending || completedAckPending || failedAckPending) return;
 
   HTTPClient http;
-  http.setTimeout(1200);
-  http.begin(commandUrl());
+  http.setTimeout(1800);
+  if (!http.begin(commandUrl())) return;
   int code = http.GET();
-  if (code == 200) {
+
+  if (code == HTTP_CODE_OK) {
     StaticJsonDocument<512> doc;
     DeserializationError err = deserializeJson(doc, http.getString());
     if (!err && !doc["command"].isNull()) {
@@ -126,24 +158,36 @@ void checkForWateringCommand() {
       const char* action = command["action"] | "";
       int duration = command["duration_seconds"] | 0;
       const char* status = command["status"] | "";
+      if (commandId > lastHandledCommandId &&
+          strcmp(action, "water") == 0 &&
+          duration == 10 &&
+          strcmp(status, "dispatched") == 0) {
 
-      int lastHandled = preferences.getInt("last_cmd", 0);
-      bool eligible = commandId > lastHandled &&
-                      strcmp(action, "water") == 0 &&
-                      duration == 10 &&
-                      (strcmp(status, "dispatched") == 0);
-
-      if (eligible) {
-        // Persist before activation: a reboot cannot replay this command.
-        preferences.putInt("last_cmd", commandId);
+        // Persist before any actuation so a reboot cannot replay this command.
+        lastHandledCommandId = commandId;
+        preferences.putInt("last_cmd", lastHandledCommandId);
         activeCommandId = commandId;
-        relayOn();
-        esp_timer_stop(pumpTimer);
-        esp_timer_start_once(pumpTimer, (uint64_t)WATER_DURATION_MS * 1000ULL);
-        postAcknowledgement(commandId, "started", "Pump activated; local 10-second cutoff armed");
-        Serial.printf("Watering command #%d started\n", commandId);
+
+        if (!PUMP_OUTPUT_ENABLED) {
+          Serial.println("[Safety] Water request received, but pump output is disabled in firmware.");
+          failedAckPending = true;
+        } else {
+          relayOn();
+          pumpCutoffFired = false;
+          esp_err_t timerResult = esp_timer_start_once(pumpTimer, PUMP_RUN_TIME_US);
+          if (timerResult != ESP_OK) {
+            relayOff();
+            failedAckPending = true;
+            Serial.printf("[Safety] Could not arm local pump timer: %d\n", (int)timerResult);
+          } else {
+            startedAckPending = true;
+            Serial.printf("[Pump] ON for 10 seconds; command #%d\n", commandId);
+          }
+        }
       }
     }
+  } else if (code > 0) {
+    Serial.printf("[Command] Poll HTTP %d\n", code);
   }
   http.end();
 }
@@ -152,63 +196,61 @@ void setup() {
   Serial.begin(115200);
   delay(500);
 
-  // Set safe relay OFF state before connecting to Wi-Fi.
-  pinMode(RELAY_PIN, OUTPUT);
-  relayOff();
+  if (PUMP_OUTPUT_ENABLED) {
+    pinMode(RELAY_PIN, OUTPUT);
+    digitalWrite(RELAY_PIN, RELAY_ACTIVE_LOW ? HIGH : LOW);
+  } else {
+    // High impedance until the relay module's trigger logic is verified.
+    pinMode(RELAY_PIN, INPUT);
+  }
 
   esp_timer_create_args_t timerArgs = {};
   timerArgs.callback = &pumpTimerCallback;
   timerArgs.name = "plantpal_pump_off";
-  esp_timer_create(&timerArgs, &pumpTimer);
+  esp_err_t timerResult = esp_timer_create(&timerArgs, &pumpTimer);
+  if (timerResult != ESP_OK) {
+    Serial.printf("[ERROR] Could not create pump safety timer: %d\n", (int)timerResult);
+  }
 
   analogReadResolution(12);
-  dht.begin();
+  analogSetPinAttenuation(SOIL_PIN, ADC_11db);
   preferences.begin("plantpal", false);
+  lastHandledCommandId = preferences.getInt("last_cmd", 0);
 
   WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
-  Serial.print("Connecting to Wi-Fi");
-  unsigned long start = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - start < 20000) {
-    delay(400);
-    Serial.print(".");
-  }
-  Serial.println();
-  if (WiFi.status() == WL_CONNECTED) {
-    Serial.print("ESP32 IP: ");
-    Serial.println(WiFi.localIP());
-  } else {
-    Serial.println("Wi-Fi not connected; relay remains OFF.");
-  }
+  Serial.printf("\nPlantPal ESP32-S2 Review 3 | API %s\n", baseUrl().c_str());
+  Serial.println(PUMP_OUTPUT_ENABLED ? "Pump output ENABLED; verify relay before pump power." :
+                                      "Pump output DISABLED; sensor telemetry is available.");
 }
 
 void loop() {
-  // The esp_timer hardware service switches the relay OFF independently.
-  if (pumpRunning && !esp_timer_is_active(pumpTimer)) {
-    // Timer callback already switched the physical output off.
+  if (pumpCutoffFired) {
+    pumpCutoffFired = false;
     pumpRunning = false;
-    int finishedId = activeCommandId;
-    activeCommandId = -1;
-    if (finishedId > 0) {
-      postAcknowledgement(finishedId, "completed", "10-second watering cycle finished; relay switched OFF");
-      Serial.printf("Watering command #%d completed\n", finishedId);
-    }
+    completedAckPending = true;
+    Serial.println("[Pump] OFF — local 10-second cutoff fired");
   }
 
   if (WiFi.status() != WL_CONNECTED) {
     WiFi.reconnect();
-    delay(20);
+    delay(10);
     return;
   }
 
   unsigned long now = millis();
-  if (now - lastTelemetry >= TELEMETRY_INTERVAL_MS) {
-    lastTelemetry = now;
+  if (!pumpRunning && !startedAckPending && !completedAckPending && !failedAckPending &&
+      now - lastTelemetryAt >= TELEMETRY_INTERVAL_MS) {
+    lastTelemetryAt = now;
     sendTelemetry();
   }
-  if (now - lastCommandPoll >= COMMAND_POLL_INTERVAL_MS) {
-    lastCommandPoll = now;
-    checkForWateringCommand();
+
+  serviceAcknowledgements();
+
+  if (!pumpRunning && !startedAckPending && !completedAckPending && !failedAckPending &&
+      now - lastCommandPollAt >= COMMAND_POLL_INTERVAL_MS) {
+    lastCommandPollAt = now;
+    pollWateringCommand();
   }
   delay(10);
 }

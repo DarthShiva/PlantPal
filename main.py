@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from threading import Lock, Timer
 import json
@@ -12,13 +12,13 @@ from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, Field
-from typing import Optional
+from typing import Optional, Literal
 
 from plant_library import PLANTS, get_plant, list_plants
 
 BASE = Path(__file__).resolve().parent
 DB_PATH = BASE / "plantpal.db"
-app = FastAPI(title="PlantPal", version="0.5.0")
+app = FastAPI(title="PlantPal", version="0.6.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=False, allow_methods=["*"], allow_headers=["*"])
 lock = Lock()
 
@@ -34,6 +34,17 @@ class Telemetry(BaseModel):
     humidity_pct: Optional[float] = Field(default=None, ge=0, le=100)
     sensor_ok: bool = True
     timestamp: Optional[str] = None
+
+
+class WateringRequest(BaseModel):
+    device_id: str = Field(default="plantpal-esp32", min_length=1, max_length=80)
+    duration_seconds: int = Field(default=10, ge=10, le=10)
+
+
+class CommandAcknowledgement(BaseModel):
+    device_id: str = Field(default="plantpal-esp32", min_length=1, max_length=80)
+    status: Literal["started", "completed", "failed"]
+    message: Optional[str] = Field(default=None, max_length=200)
 
 def connect_db():
     conn = sqlite3.connect(DB_PATH, timeout=10)
@@ -56,6 +67,22 @@ def init_db():
             )
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_telemetry_received_at ON telemetry(received_at DESC)")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS watering_commands (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                device_id TEXT NOT NULL,
+                action TEXT NOT NULL DEFAULT 'water',
+                duration_seconds INTEGER NOT NULL DEFAULT 10,
+                status TEXT NOT NULL DEFAULT 'queued',
+                message TEXT,
+                created_at TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                started_at TEXT,
+                completed_at TEXT
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_watering_status ON watering_commands(status, id)")
+
         conn.execute("""
             CREATE TABLE IF NOT EXISTS app_settings (
                 setting_key TEXT PRIMARY KEY,
@@ -169,6 +196,188 @@ def receive_telemetry(data: Telemetry):
               row["humidity_pct"], int(row["sensor_ok"]), row["timestamp"], row["received_at"]))
         conn.commit()
     return {"accepted": True, "latest": row}
+
+
+def expire_stale_watering_commands(conn):
+    """Fail commands that were never acknowledged or never completed."""
+    now = datetime.now(timezone.utc)
+    queued_cutoff = (now - timedelta(seconds=90)).isoformat()
+    running_cutoff = (now - timedelta(seconds=35)).isoformat()
+    conn.execute(
+        """UPDATE watering_commands
+           SET status='failed', message='Command expired before the ESP32 acknowledged it', updated_at=?
+           WHERE status IN ('queued', 'dispatched') AND created_at < ?""",
+        (now.isoformat(), queued_cutoff)
+    )
+    conn.execute(
+        """UPDATE watering_commands
+           SET status='failed', message='No completion acknowledgement received; check the pump and ESP32', updated_at=?
+           WHERE status='started' AND updated_at < ?""",
+        (now.isoformat(), running_cutoff)
+    )
+
+
+def command_dict(row):
+    return dict(row) if row else None
+
+
+@app.post("/api/v1/watering")
+def request_watering(request: WateringRequest):
+    """Queue one manual 10-second watering cycle for the ESP32."""
+    now = datetime.now(timezone.utc)
+    now_text = now.isoformat()
+    with connect_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        expire_stale_watering_commands(conn)
+
+        active = conn.execute(
+            """SELECT id, status FROM watering_commands
+               WHERE device_id=? AND status IN ('queued', 'dispatched', 'started')
+               ORDER BY id DESC LIMIT 1""",
+            (request.device_id,)
+        ).fetchone()
+        if active:
+            raise HTTPException(
+                status_code=409,
+                detail=f"A watering command is already {active['status']} (command #{active['id']})."
+            )
+
+        # Only enable the control when the ESP32 has recently checked in.
+        cutoff = (now - timedelta(seconds=25)).isoformat()
+        telemetry = conn.execute(
+            """SELECT received_at FROM telemetry
+               WHERE device_id=? ORDER BY id DESC LIMIT 1""",
+            (request.device_id,)
+        ).fetchone()
+        if not telemetry or telemetry["received_at"] < cutoff:
+            raise HTTPException(
+                status_code=409,
+                detail="ESP32 is offline. Wait until fresh sensor telemetry appears before watering."
+            )
+
+        previous = conn.execute(
+            """SELECT status, updated_at FROM watering_commands
+               WHERE device_id=? AND status IN ('completed', 'failed')
+               ORDER BY id DESC LIMIT 1""",
+            (request.device_id,)
+        ).fetchone()
+        if previous:
+            previous_time = datetime.fromisoformat(previous["updated_at"])
+            remaining = 20 - int((now - previous_time).total_seconds())
+            if remaining > 0:
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"Please wait {remaining} seconds before another watering test."
+                )
+
+        cursor = conn.execute(
+            """INSERT INTO watering_commands
+               (device_id, action, duration_seconds, status, created_at, updated_at)
+               VALUES (?, 'water', 10, 'queued', ?, ?)""",
+            (request.device_id, now_text, now_text)
+        )
+        command_id = cursor.lastrowid
+        conn.commit()
+
+    return {
+        "accepted": True,
+        "command": {
+            "id": command_id,
+            "device_id": request.device_id,
+            "action": "water",
+            "duration_seconds": 10,
+            "status": "queued",
+            "created_at": now_text
+        }
+    }
+
+
+@app.get("/api/v1/watering/status")
+def watering_status(device_id: str = Query(default="plantpal-esp32", min_length=1, max_length=80)):
+    with connect_db() as conn:
+        expire_stale_watering_commands(conn)
+        row = conn.execute(
+            "SELECT * FROM watering_commands WHERE device_id=? ORDER BY id DESC LIMIT 1",
+            (device_id,)
+        ).fetchone()
+    item = command_dict(row)
+    return {"command": item, "active": bool(item and item["status"] in ("queued", "dispatched", "started"))}
+
+
+@app.get("/api/v1/device/command")
+def get_device_command(device_id: str = Query(default="plantpal-esp32", min_length=1, max_length=80)):
+    """ESP32 polls this endpoint; a dispatched command stays available until acknowledged."""
+    now_text = datetime.now(timezone.utc).isoformat()
+    with connect_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        expire_stale_watering_commands(conn)
+        row = conn.execute(
+            """SELECT * FROM watering_commands
+               WHERE device_id=? AND status IN ('queued', 'dispatched', 'started')
+               ORDER BY id ASC LIMIT 1""",
+            (device_id,)
+        ).fetchone()
+        if row and row["status"] == "queued":
+            conn.execute(
+                "UPDATE watering_commands SET status='dispatched', updated_at=? WHERE id=?",
+                (now_text, row["id"])
+            )
+            row = conn.execute(
+                "SELECT * FROM watering_commands WHERE id=?", (row["id"],)
+            ).fetchone()
+        conn.commit()
+    return {"command": command_dict(row)}
+
+
+@app.post("/api/v1/device/command/{command_id}/ack")
+def acknowledge_device_command(command_id: int, ack: CommandAcknowledgement):
+    now_text = datetime.now(timezone.utc).isoformat()
+    with connect_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT * FROM watering_commands WHERE id=?", (command_id,)
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Watering command not found")
+        if row["device_id"] != ack.device_id:
+            raise HTTPException(status_code=403, detail="Device ID does not match this command")
+
+        current = row["status"]
+        if ack.status == "started":
+            if current not in ("dispatched", "started"):
+                if current == "completed":
+                    return {"accepted": True, "status": current, "command_id": command_id}
+                raise HTTPException(status_code=409, detail=f"Cannot mark a {current} command as started")
+            conn.execute(
+                """UPDATE watering_commands
+                   SET status='started', started_at=COALESCE(started_at, ?),
+                       updated_at=?, message=? WHERE id=?""",
+                (now_text, now_text, ack.message, command_id)
+            )
+        elif ack.status == "completed":
+            if current == "completed":
+                return {"accepted": True, "status": current, "command_id": command_id}
+            if current != "started":
+                raise HTTPException(status_code=409, detail=f"Cannot complete a {current} command")
+            conn.execute(
+                """UPDATE watering_commands
+                   SET status='completed', completed_at=?, updated_at=?, message=? WHERE id=?""",
+                (now_text, now_text, ack.message, command_id)
+            )
+        else:
+            if current == "failed":
+                return {"accepted": True, "status": current, "command_id": command_id}
+            if current not in ("queued", "dispatched", "started"):
+                raise HTTPException(status_code=409, detail=f"Cannot fail a {current} command")
+            conn.execute(
+                """UPDATE watering_commands
+                   SET status='failed', updated_at=?, message=? WHERE id=?""",
+                (now_text, ack.message or "ESP32 reported a watering failure", command_id)
+            )
+        conn.commit()
+
+    return {"accepted": True, "status": ack.status, "command_id": command_id}
+
 
 @app.get("/api/v1/dashboard")
 def dashboard():

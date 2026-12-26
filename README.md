@@ -44,7 +44,7 @@ The backend rejects commands when the ESP32 is offline, another watering command
 3. Set `WIFI_SSID`, `WIFI_PASSWORD`, and `LAPTOP_IP`.
 4. Confirm the laptop and ESP32 are on the same Wi-Fi/hotspot.
 5. Start the backend on port **8002** and allow inbound TCP port 8002 through Windows Firewall on the private network.
-6. Upload the firmware and open Serial Monitor at 115200 baud.
+6. Upload the firmware and open Serial Monitor at 115200 baud. If Wi-Fi drops, the firmware retries reconnection every 10 seconds and logs each attempt.
 
 ### Review 3 pin assignment
 

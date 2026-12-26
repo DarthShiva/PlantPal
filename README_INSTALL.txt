@@ -23,7 +23,8 @@ ESP32 SETUP
 4. Open esp32/plantpal_esp32.ino.
 5. Set WIFI_SSID, WIFI_PASSWORD and LAPTOP_IP. Laptop and ESP32 must be on the same Wi-Fi/hotspot.
 6. Upload firmware and open Serial Monitor at 115200 baud.
-7. Confirm telemetry POST returns HTTP 200 and raw ADC readings appear in the dashboard.
+7. The firmware retries Wi-Fi reconnection every 10 seconds if disconnected; watch Serial Monitor for [WiFi] messages.
+8. Confirm telemetry POST returns HTTP 200 and raw ADC readings appear in the dashboard.
 
 REVIEW 3 PIN PLAN
 - Capacitive soil sensor VCC -> ESP32 3V3

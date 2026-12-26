@@ -236,7 +236,13 @@ void loop() {
   }
 
   if (WiFi.status() != WL_CONNECTED) {
-    WiFi.reconnect();
+    // Retry at a controlled interval instead of calling reconnect on every loop.
+    static unsigned long lastWifiTry = 0;
+    if (millis() - lastWifiTry > 10000) {
+      lastWifiTry = millis();
+      Serial.println("[WiFi] disconnected; attempting reconnection...");
+      WiFi.reconnect();
+    }
     delay(10);
     return;
   }
